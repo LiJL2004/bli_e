@@ -1,3 +1,4 @@
+import { isHomePathname } from '../../shared/bilibiliDom'
 /**
  * 两个「整页级」动作：刷新 / 回到顶部。
  *
@@ -8,7 +9,7 @@
 
 /** 首页（`/` 或 `/index.html`）—— 只有这里 B 站自己提供了「只刷推荐流」的按钮 */
 function isHomePage() {
-  return location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/.test(location.pathname)
+  return location.hostname === 'www.bilibili.com' && isHomePathname(location.pathname)
 }
 
 /**

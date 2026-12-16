@@ -1,3 +1,4 @@
+import { isHomePathname } from '../../shared/bilibiliDom'
 import { get, onConfigChange } from '../config'
 import { error, warn } from '../logger'
 import { chromeApi } from '../storage'
@@ -34,6 +35,16 @@ import selfTopbarCss from './selfTopbar.css?inline'
 const HOST_ID = 'bili-elite-tb'
 const STYLE_ID = 'bili-elite-tb-style'
 const ROOT_ON = 'bili-elite-tb-on'
+/**
+ * 「用户明确关掉了自绘顶栏」—— 只在 `apply(false)` 时挂。
+ *
+ * 为什么需要这个反向类：搜索页画布那条规则（`topbar.css` §1.0.1）必须在**首帧**就生效，
+ * 但 `bili-elite-tb-on` 要等 `chrome.storage` 读回来才挂得上（异步，几十毫秒）。
+ * 这段空窗里 B 站自己的 `#app{background:var(--bg1)}`（已被 M3 接管成 #F0F4F9）先画出来，
+ * 类挂上后再翻成 #f8f9fa —— 从别的页面点搜索进来就会「先看到一层深一点的底，再变浅」。
+ * 换成「默认按开处理」：类没挂时规则生效，用户真的关掉顶栏才挂这个类把规则撤掉。
+ */
+const ROOT_OFF = 'bili-elite-tb-off'
 /** 「投稿按钮移除」：整颗收掉右侧那颗粉色胶囊（样式在 selfTopbar.css §4） */
 const ROOT_NO_UPLOAD = 'bili-elite-tb-no-upload'
 /**
@@ -51,7 +62,7 @@ const HISTORY_KEY = 'bili-elite-search-history'
  * 历史最多存多少条（1.2.4 v013：10 → 100）。
  *
  * 10 条的时候，搜过十一次就会把最早那条顶掉 —— 用户报的就是这个「旧词被挤没了」。
- * 面板本身已经能展开 + 滚动（见 `.tb-sp-fold`），所以存储层没必要再卡这么紧。
+ * 面板本身已经能滚（历史区 124px 封顶、整个面板 64vh 封顶），所以存储层没必要再卡这么紧。
  * 100 条按每条 30 字算也就 3KB 左右，`chrome.storage.local` 的 5MB 配额远远够。
  */
 const HISTORY_MAX = 100
@@ -100,13 +111,13 @@ interface BarEls {
   search: HTMLElement
   form: HTMLFormElement
   input: HTMLInputElement
+  /** 输入框右端那颗清空键（有文字时才显示，见 syncClear） */
+  clear: HTMLButtonElement
   panel: HTMLElement
   history: HTMLElement
-  /** 历史区的滚动容器（4 行 / 展开后两种高度都在它身上，见 selfTopbar.css §3.2） */
+  /** 历史区的滚动容器（124px 封顶 = 3 行，见 selfTopbar.css §3.2） */
   histories: HTMLElement
   historyList: HTMLElement
-  /** 「展开 / 收起」按钮：只在内容超过 4 行时出现 */
-  fold: HTMLButtonElement
   hot: HTMLElement
   hotCols: HTMLElement[]
   suggest: HTMLElement
@@ -127,6 +138,9 @@ let historyWriteWarned = false
 let panelHtmlPromise: Promise<string> | null = null
 let panelFilled = false
 let suggestTimer: number | null = null
+let suggestAbort: AbortController | null = null
+let lastHistorySig = ''
+let lastHotSig = ''
 let suggestSeq = 0
 let unreadTimer: number | null = null
 let userLoaded = false
@@ -184,23 +198,25 @@ function markup(): string {
   <div class="tb-search">
     <form class="tb-search-form" action="${SEARCH_URL}" method="get" role="search">
       <input class="tb-search-input" type="text" name="keyword" autocomplete="off" placeholder="搜索">
+      <button class="tb-search-clear" type="button" aria-label="清空搜索" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.7 3.7 12.3 12.3M12.3 3.7 3.7 12.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
       <button class="tb-search-btn" type="submit" aria-label="搜索"></button>
     </form>
     <div class="tb-sp">
-      <div class="tb-sp-history" hidden>
-        <div class="tb-sp-head"><span class="tb-sp-title">搜索历史</span><button class="tb-sp-clear" type="button">清空</button></div>
-        <div class="tb-sp-histories"><div class="tb-sp-history-list"></div></div>
-        <button class="tb-sp-fold" type="button" hidden><span class="tb-sp-fold-text">展开</span><i class="tb-sp-fold-ic"></i></button>
-      </div>
-      <div class="tb-sp-hot" hidden>
-        <div class="tb-sp-head"><span class="tb-sp-title">bilibili热搜</span></div>
-        <div class="tb-sp-hot-cols">
-          <div class="tb-sp-hot-col"></div>
-          <div class="tb-sp-hot-col"></div>
+      <div class="tb-sp-inner">
+        <div class="tb-sp-history" hidden>
+          <div class="tb-sp-head"><span class="tb-sp-title">搜索历史</span><button class="tb-sp-clear" type="button">清空</button></div>
+          <div class="tb-sp-histories"><div class="tb-sp-history-list"></div></div>
         </div>
-      </div>
-      <div class="tb-sp-suggest" hidden>
-        <div class="tb-sp-suggest-list"></div>
+        <div class="tb-sp-hot" hidden>
+          <div class="tb-sp-head"><span class="tb-sp-title">bilibili热搜</span></div>
+          <div class="tb-sp-hot-cols">
+            <div class="tb-sp-hot-col"></div>
+            <div class="tb-sp-hot-col"></div>
+          </div>
+        </div>
+        <div class="tb-sp-suggest" hidden>
+          <div class="tb-sp-suggest-list"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -354,7 +370,7 @@ function setActive(index: number) {
   row.classList.add('is-active')
   // 自己算滚动位置，不用 scrollIntoView —— 它会把祖先（含页面本身）一起滚，
   // 顶栏是 fixed，页面被滚一下用户会明显看到内容跳。
-  // 历史区自己就是一个滚动容器（172px 封顶），所以要逐层往上把每个可滚动的祖先都照顾到。
+  // 历史区 / 面板内层各是一个滚动容器（124px / 64vh 封顶），所以要逐层往上把每个可滚动的祖先都照顾到。
   let box: HTMLElement | null = row.parentElement
   while (box) {
     if (box.scrollHeight > box.clientHeight + 1) {
@@ -377,41 +393,23 @@ function visibleRows(): HTMLElement[] {
     .filter(row => !row.closest('[hidden]'))
 }
 
-/**
- * 历史区收起时的高度（px）——**必须和 selfTopbar.css §3.2 的 `max-height` 一致**。
- * 4 行 = 12（列表上边距）+ 4 × 40（药丸高度）。
- */
-const HISTORY_COLLAPSED_H = 172
-/** 列表自己的 `margin-top`（不计进 `offsetHeight`），算「需要多高」时要补上 */
-const HISTORY_TOP_GAP = 12
-
-/** 展开 / 收起历史区。CSS 靠 `.tb-sp-history.is-expanded` 切高度，这里只负责类与文案 */
-function setHistoryExpanded(on: boolean) {
-  if (!els) return
-  els.history.classList.toggle('is-expanded', on)
-  els.fold.classList.toggle('is-expanded', on)
-  const text = els.fold.querySelector<HTMLElement>('.tb-sp-fold-text')
-  if (text) text.textContent = on ? '收起' : '展开'
+function syncSearchHeight() {
+  if (!els || !els.search.classList.contains('is-open')) return
+  const inner = els.panel.querySelector<HTMLElement>('.tb-sp-inner')
+  const h = inner ? inner.offsetHeight : 0
+  els.search.style.setProperty('--tb-sp-open-h', `${44 + h}px`)
 }
 
 function renderHistory() {
   if (!els) return
   const list = historyWords || []
   els.history.hidden = list.length === 0
-  els.historyList.innerHTML = list.map(chipHtml).join('')
-  /* 「展开」按钮只在内容超过 4 行时出现（1.2.4 v013）。
-   *
-   * 判据用**列表自身的高度**，不用 `histories.clientHeight`：后者在展开状态下已经变大，
-   * 拿它比永远「不超出」，按钮会在展开的那一刻自己消失、再也收不回来。
-   * `offsetHeight` 只受内容影响，收起 / 展开两种状态下是同一个值。
-   *
-   * 历史区被 `hidden` 时（没有词 / 正在显示联想）`offsetHeight` 是 0，此时一律不显示按钮。 */
-  const needed = els.historyList.offsetHeight + HISTORY_TOP_GAP
-  const foldable = !els.history.hidden && needed > HISTORY_COLLAPSED_H + 1
-  els.fold.hidden = !foldable
-  // 清空 / 删到 4 行以内之后，展开态要跟着退回去，不然高度会留在「最大」上
-  if (!foldable)
-    setHistoryExpanded(false)
+  const sig = list.join('\0')
+  if (sig !== lastHistorySig) {
+    lastHistorySig = sig
+    els.historyList.innerHTML = list.map(chipHtml).join('')
+  }
+  syncSearchHeight()
 }
 
 /**
@@ -421,6 +419,9 @@ function renderHistory() {
  */
 function fillHot(list: string[]) {
   if (!els) return
+  const sig = list.join('\0')
+  if (sig === lastHotSig && els.hotCols[0]?.childElementCount) return
+  lastHotSig = sig
   const cols = els.hotCols
   cols.forEach((col) => {
     col.innerHTML = ''
@@ -436,6 +437,7 @@ async function renderHot() {
   if (hotWords) {
     els.hot.hidden = !!els.input.value.trim() || hotWords.length === 0
     fillHot(hotWords)
+    syncSearchHeight()
     return
   }
   els.hot.hidden = false
@@ -460,6 +462,7 @@ async function renderHot() {
   // **不能**把热搜重新露出来 —— 否则「联想 + 热搜」两段同时可见，
   // 方向键会跑到看不见的那一段里去（实测按一下选中了热搜第一条）
   els.hot.hidden = !!els.input.value.trim() || (hotWords || []).length === 0
+  syncSearchHeight()
 }
 
 /**
@@ -491,7 +494,13 @@ function renderSuggest(keyword: string) {
   els.hot.hidden = true
   els.suggestList.innerHTML = '<div class="tb-sp-empty">搜索中…</div>'
   const seq = ++suggestSeq
-  fetch(`https://s.search.bilibili.com/main/suggest?term=${encodeURIComponent(kw)}&main_ver=v1`, { credentials: 'include' })
+  suggestAbort?.abort()
+  suggestAbort = new AbortController()
+  syncSearchHeight()
+  fetch(`https://s.search.bilibili.com/main/suggest?term=${encodeURIComponent(kw)}&main_ver=v1`, {
+    credentials: 'include',
+    signal: suggestAbort.signal,
+  })
     .then(res => res.json())
     .then((json) => {
       if (!els || seq !== suggestSeq) return
@@ -502,10 +511,30 @@ function renderSuggest(keyword: string) {
       els.suggestList.innerHTML = words.length
         ? words.map(w => rowHtml(w, { keywordForHighlight: kw })).join('')
         : '<div class="tb-sp-empty">没有找到相关结果</div>'
+      syncSearchHeight()
     })
     .catch(() => {
-      if (els && seq === suggestSeq) els.suggestList.innerHTML = ''
+      if (els && seq === suggestSeq) {
+        els.suggestList.innerHTML = ''
+        syncSearchHeight()
+      }
     })
+}
+
+/**
+ * 输入框右端那颗清空键的显隐：**有字才露**（1.2.7 v002，用户要求）。
+ *
+ * 用 `hidden` 属性而不是加类名 —— 但按钮自己的 `display: flex` 会盖掉 UA 的
+ * `[hidden] { display: none }`，所以 selfTopbar.css 里那条 `.tb-search-clear[hidden]`
+ * 是必需的，改样式时别把它当成冗余删掉。
+ *
+ * 三个地方要跟着同步：输入时（bind 里的 input 监听）、搜索页回填关键词之后
+ * （syncKeywordFromUrl）、清空之后（点击处理里）。**别处不要直接写 `els.input.value`** ——
+ * 改了值不调这个函数，清空键的显隐就停在旧状态上。
+ */
+function syncClear() {
+  if (!els) return
+  els.clear.hidden = els.input.value === ''
 }
 
 function openPanel() {
@@ -514,14 +543,15 @@ function openPanel() {
   const kw = els.input.value.trim()
   if (kw) renderSuggest(kw)
   else renderDefaultPanel()
+  syncSearchHeight()
   setActive(-1)
 }
 
 function closePanel() {
   if (!els) return
   els.search.classList.remove('is-open')
-  // 展开态不跨次保留：下次点开搜索框应该还是 4 行的默认样子（1.2.4 v013）
-  setHistoryExpanded(false)
+  suggestAbort?.abort()
+  suggestAbort = null
   setActive(-1)
 }
 
@@ -676,6 +706,53 @@ async function loadUnread() {
 }
 
 /** 等浏览器空闲再跑（首屏不要它抢连接）；不支持 requestIdleCallback 就退化成 800ms 后 */
+/**
+ * 顶栏底色 = 当前页内容区的实际背景色。
+ *
+ * 各页面不一样：首页 `main` 是 #f8f9fa，动态页没有不透明的 `main`、要落到 body 的 #F0F4F9。
+ * 写死任何一个都会在另一个页面显出一条色差带 —— 顶栏的渐变末段是「透出下面」来收边的，
+ * 透出来的正是 `.bili-header` 那 64px 占位区，而它的底色就是这里的 `--bili-tb-bg`。
+ *
+ * 直接读而不是按 hostname 写死：新页面自动适配；夜间切过去读到的就是深色，不用再维护一份。
+ */
+function syncPageBg() {
+  // `main` 常常是透明的，真正的底色在 body / #app 上 —— 一路往上找第一个不透明的
+  let node: HTMLElement | null = document.querySelector<HTMLElement>('main') || document.body
+  while (node) {
+    const bg = getComputedStyle(node).backgroundColor
+    if (bg && bg !== 'transparent' && !/^rgba\(\s*0,\s*0,\s*0,\s*0\s*\)$/.test(bg)) {
+      document.documentElement.style.setProperty('--bili-tb-bg', bg)
+      // 再拆一份裸通道值：玻璃层的渐变要拿它配 alpha（`rgba(var(--bili-tb-rgb), .32)`），
+      // 直接对 `rgb(...)` 字符串做不了颜色运算。取不到就保留 CSS 里的默认值。
+      const ch = bg.match(/\d+(?:\.\d+)?/g)
+      if (ch && ch.length >= 3)
+        document.documentElement.style.setProperty('--bili-tb-rgb', `${ch[0]}, ${ch[1]}, ${ch[2]}`)
+      return
+    }
+    node = node.parentElement
+  }
+}
+
+/**
+ * 夜间开关会整页换底色，`<html>` 上的 inline 变量会盖住 night.css 那份，所以必须重读。
+ * 只在 `bili-elite-night` 真的变化时才读 —— 滚动 / 悬停也会往 `<html>` 上加类，
+ * 每变一次都读一遍样式表太贵。
+ */
+let bgObserver: MutationObserver | null = null
+
+function watchPageBg() {
+  if (bgObserver) return
+  let night = document.documentElement.classList.contains('bili-elite-night')
+  bgObserver = new MutationObserver(() => {
+    const next = document.documentElement.classList.contains('bili-elite-night')
+    if (next === night) return
+    night = next
+    // 夜间是 View Transition 整页过渡，底色要等动画收尾才稳定
+    window.setTimeout(syncPageBg, 420)
+  })
+  bgObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+}
+
 function whenIdle(fn: () => void) {
   const g = globalThis as any
   if (typeof g.requestIdleCallback === 'function')
@@ -686,7 +763,10 @@ function whenIdle(fn: () => void) {
 
 /** 切回标签页时刷一次未读（60s 节流；头像 / 登录态不重复拉） */
 function onVisible() {
-  if (document.hidden || unreadTimer !== null) return
+  if (document.hidden) return
+  // 页面可能在后台换了底色（切夜间 / SPA 换页），回来时对齐一次；这一步不受下面节流影响
+  syncPageBg()
+  if (unreadTimer !== null) return
   unreadTimer = window.setTimeout(() => {
     unreadTimer = null
     if (!els) return
@@ -712,7 +792,19 @@ const popView = {
   favId: 0,
 }
 
+const POP_CACHE_MAX = 12
 const popCache = new Map<string, { at: number, html: string }>()
+
+function prunePopCache(now = Date.now()) {
+  for (const [k, v] of popCache) {
+    if (now - v.at >= POP_TTL) popCache.delete(k)
+  }
+  while (popCache.size > POP_CACHE_MAX) {
+    const oldest = popCache.keys().next().value
+    if (oldest === undefined) break
+    popCache.delete(oldest)
+  }
+}
 const popPending = new Set<string>()
 let openPop: string | null = null
 let popOpenTimer: number | null = null
@@ -1006,11 +1098,37 @@ function itemEl(key: string): HTMLElement | null {
 }
 
 /**
- * 只换列表、不动头部（切 tab / 换收藏夹时用）。
+ * 头部里跟视图绑定的东西（收藏夹标题、「播放全部 / 查看全部」的地址）原地改，
+ * **不换节点**：换成新节点同样会把擦除动画打断，而这几处只是文字和 href。
+ *
+ * 之前换收藏夹时头部整个留着不动，标题和两个链接就一直停在默认收藏夹上。
+ */
+function patchPopHead(cur: HTMLElement, next: HTMLElement) {
+  const curTitle = cur.querySelector<HTMLElement>('.tb-pop-title')
+  const nextTitle = next.querySelector<HTMLElement>('.tb-pop-title')
+  if (curTitle && nextTitle) {
+    const text = nextTitle.textContent || ''
+    if (curTitle.textContent !== text) curTitle.textContent = text
+    const title = nextTitle.getAttribute('title') || ''
+    if (curTitle.getAttribute('title') !== title) curTitle.setAttribute('title', title)
+  }
+  const curLinks = cur.querySelectorAll<HTMLAnchorElement>('.tb-pop-action')
+  const nextLinks = next.querySelectorAll<HTMLAnchorElement>('.tb-pop-action')
+  nextLinks.forEach((link, i) => {
+    const target = curLinks[i]
+    if (!target) return
+    const href = link.getAttribute('href') || ''
+    if (target.getAttribute('href') !== href) target.setAttribute('href', href)
+  })
+}
+
+/**
+ * 只换列表、不动头部节点（切 tab / 换收藏夹时用）。
  *
  * 为什么：`body.innerHTML = html` 会把 tab 节点一起换掉，那圈淡蓝擦除刚长到一半
  * 就连节点一起没了（接口快的时候只看得见几十毫秒，看起来就像「没有动效」）。
- * 所以只把新 HTML 里的 `.tb-pop-list` 抠出来替换 —— 头部保持原节点，动画能跑完。
+ * 所以只把新 HTML 里的 `.tb-pop-list` 抠出来替换 —— 头部保持原节点，动画能跑完；
+ * 头部里依赖当前视图的文字 / 链接交给 patchPopHead 原地改。
  * 新 HTML 里没有列表（未登录 / 空收藏夹这类空态）时返回 false，退回整块替换。
  */
 function patchPopList(body: HTMLElement, html: string): boolean {
@@ -1020,6 +1138,9 @@ function patchPopList(body: HTMLElement, html: string): boolean {
   tpl.innerHTML = html
   const next = tpl.content.querySelector<HTMLElement>('.tb-pop-list')
   if (!next) return false
+  const curHead = body.querySelector<HTMLElement>('.tb-pop-head')
+  const nextHead = tpl.content.querySelector<HTMLElement>('.tb-pop-head')
+  if (curHead && nextHead) patchPopHead(curHead, nextHead)
   cur.replaceWith(next)
   return true
 }
@@ -1029,6 +1150,7 @@ function fillPop(key: string, force = false, focusToken = '', soft = false) {
   if (!body) return
   const cacheKey = popCacheKey(key)
   const cached = popCache.get(cacheKey)
+  if (cached && Date.now() - cached.at >= POP_TTL) popCache.delete(cacheKey)
   if (!force && cached && Date.now() - cached.at < POP_TTL) {
     if (!body.innerHTML) body.innerHTML = cached.html
     return
@@ -1039,7 +1161,10 @@ function fillPop(key: string, force = false, focusToken = '', soft = false) {
   buildPop(key)
     .then((html) => {
       // buildFavPop 可能改了 popView.favId，缓存键要按构建后的视图再算一次
-      popCache.set(popCacheKey(key), { at: Date.now(), html })
+      const ck = popCacheKey(key)
+      popCache.delete(ck)
+      popCache.set(ck, { at: Date.now(), html })
+      prunePopCache()
       if (!body.isConnected) return
       // soft：切 tab / 换收藏夹，头部节点不能重建（见 patchPopList 的注释）
       if (!(soft && patchPopList(body, html))) body.innerHTML = html
@@ -1244,8 +1369,7 @@ function onPopClick(event: Event) {
 
 /** 本页是不是 B 站首页（`/index.html` 也算，两种入口都有；带 ?spm_id_from 之类仍是 `/`） */
 function isHomePage(): boolean {
-  return location.hostname === 'www.bilibili.com'
-    && (location.pathname === '/' || location.pathname === '/index.html')
+  return location.hostname === 'www.bilibili.com' && isHomePathname(location.pathname)
 }
 
 /** 顶栏左右边距要跟内容对齐的页面（见 ROOT_EDGE 的注释） */
@@ -1257,7 +1381,9 @@ function isEdgePage(): boolean {
   if (host === 'search.bilibili.com') return true
   if (host !== 'www.bilibili.com') return false
   const path = location.pathname
-  return path === '/' || path === '/index.html' || path.startsWith('/video/')
+  // `/list/` 是播放列表页（收藏夹「播放全部」打开的那个），1.2.6 v013 起也走我们的
+  // 播放页满宽布局，顶栏自然要和它同一条边（见 videoBeta.ts 的 isVideoPage）
+  return isHomePathname(path) || path.startsWith('/video/') || path.startsWith('/list/')
 }
 
 /**
@@ -1323,12 +1449,6 @@ function onKeyDown(event: KeyboardEvent) {
 function onPanelClick(event: Event) {
   if (!els) return
   const node = event.target as HTMLElement | null
-  // 历史区的「展开 / 收起」（1.2.4 v013）：只切一个类，高度交给 CSS
-  if (node?.closest('.tb-sp-fold')) {
-    event.preventDefault()
-    setHistoryExpanded(!els.history.classList.contains('is-expanded'))
-    return
-  }
   // 「清空」与单条删除都在面板里，统一走这里的事件委托
   if (node?.closest('.tb-sp-clear')) {
     event.preventDefault()
@@ -1340,9 +1460,58 @@ function onPanelClick(event: Event) {
   if (del) {
     event.preventDefault()
     event.stopPropagation()
-    const kw = del.closest<HTMLElement>('.tb-sp-chip')?.dataset.kw || ''
-    writeHistory((historyWords || []).filter(v => v !== kw))
-    renderHistory()
+    const chip = del.closest<HTMLElement>('.tb-sp-chip')
+    const kw = chip?.dataset.kw || ''
+    const next = (historyWords || []).filter(v => v !== kw)
+    writeHistory(next)
+
+    // 删到最后一条 / 节点对不上：交回 renderHistory 把整个历史区收掉
+    if (!chip || !els || next.length === 0) {
+      renderHistory()
+      return
+    }
+
+    /* 局部 FLIP 替补（1.2.6 v065）：只摘掉被删的那一颗，让剩下的自己滑到新位置。
+     *
+     * 以前是「写存储 → renderHistory() 整块重建」：面板会瞬间重绘一遍，
+     * 观感是「闪一下」而不是「少了一颗」。这里按 First / Last / Invert / Play 四步走，
+     * 顺带省掉一次整面板的 innerHTML 解析。
+     *
+     * 顺序不能颠倒：**先把所有兄弟的位置量完**再摘节点 —— 摘了之后 First 就没了。 */
+    const siblings = Array.from(els.historyList.querySelectorAll<HTMLElement>('.tb-sp-chip'))
+      .filter(el => el !== chip)
+    const firstRects = new Map<HTMLElement, DOMRect>()
+    siblings.forEach(el => firstRects.set(el, el.getBoundingClientRect()))
+
+    chip.remove()
+
+    const moving: HTMLElement[] = []
+    siblings.forEach((el) => {
+      const first = firstRects.get(el)
+      if (!first) return
+      const last = el.getBoundingClientRect()
+      const dx = first.left - last.left
+      const dy = first.top - last.top
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        el.style.transition = 'none'
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+        moving.push(el)
+      }
+    })
+    if (!moving.length) return
+
+    // 强制同步一次布局，让上面的反向位移先落地，下一帧才谈得上「过渡归位」
+    void els.historyList.offsetHeight
+    requestAnimationFrame(() => {
+      moving.forEach((el) => {
+        el.style.transition = 'transform 260ms var(--bili-ease-out)'
+        el.style.transform = 'translate3d(0, 0, 0)'
+        el.addEventListener('transitionend', () => {
+          el.style.transition = ''
+          el.style.transform = ''
+        }, { once: true })
+      })
+    })
     return
   }
   const target = node?.closest<HTMLElement>('.tb-sp-row')
@@ -1353,7 +1522,7 @@ function onPanelClick(event: Event) {
 
 function onScroll() {
   // 页面滚动**不再关闭搜索面板**（1.2.1 v029，用户要求）。
-  // 面板里的历史区本身就是 172px 的滚动容器，热搜 / 联想也可能要滚 —— 滚轮一动就把
+  // 面板里的历史区本身就是 124px 的滚动容器，热搜 / 联想也可能要滚 —— 滚轮一动就把
   // 面板收掉，等于「想滚列表反而把它关了」。关面板的入口还有三个，够用：
   // 点面板外（pointerdown 捕获）、Esc、选词或点「取消」之后。
   // 悬停浮层仍然照关：它是鼠标悬停出来的，页面滚走了本来就该收。
@@ -1365,7 +1534,7 @@ function onScroll() {
  *
  * 1.2.1 v029 起滚轮不再关闭面板（见 onScroll），但面板自己没得滚时，滚轮会带动页面 ——
  * 面板钉在顶栏下面不动、页面内容却在跳，看着像「面板卡住了」。所以这里只拦「滚不动」
- * 的那种：历史区（172px 封顶）与联想列表还能滚的时候一律放行，交给浏览器自己滚。
+ * 的那种：历史区（124px 封顶）与联想列表还能滚的时候一律放行，交给浏览器自己滚。
  */
 function onPanelWheel(event: WheelEvent) {
   if (!els || !event.deltaY) return
@@ -1397,14 +1566,28 @@ function bind() {
   })
   input.addEventListener('input', () => {
     if (!els) return
+    syncClear()
     // 只负责「把面板打开」，内容交给防抖 —— openPanel 会立刻渲染一次，
     // 紧接着防抖再渲染一次，等于一次输入打两次联想接口
     els.search.classList.add('is-open')
-    if (suggestTimer !== null) window.clearTimeout(suggestTimer)
+    suggestAbort?.abort()
+  suggestAbort = null
+  if (suggestTimer !== null) window.clearTimeout(suggestTimer)
     suggestTimer = window.setTimeout(() => {
       suggestTimer = null
       if (els) renderSuggest(els.input.value)
     }, 220)
+  })
+  // 清空键：一次删掉全部文字，焦点还给输入框（多半是接着改关键词），
+  // 面板顺势从「联想」换回「历史 / 热搜」（openPanel 在空值时走 renderDefaultPanel）。
+  // 这里不碰 suggestTimer：万一上一次输入的防抖还挂着，它到点会拿空值再渲染一次默认面板，
+  // 结果一样，没必要提前清。
+  els.clear.addEventListener('click', () => {
+    if (!els) return
+    els.input.value = ''
+    syncClear()
+    els.input.focus()
+    openPanel()
   })
   form.addEventListener('submit', (event) => {
     // 先掐掉原生提交（我们自己开新标签页），但**必须留一条兜底**：
@@ -1497,11 +1680,11 @@ function mount() {
     search: q<HTMLElement>('.tb-search')!,
     form: q<HTMLFormElement>('.tb-search-form')!,
     input: q<HTMLInputElement>('.tb-search-input')!,
+    clear: q<HTMLButtonElement>('.tb-search-clear')!,
     panel: q<HTMLElement>('.tb-sp')!,
     history: q<HTMLElement>('.tb-sp-history')!,
     histories: q<HTMLElement>('.tb-sp-histories')!,
     historyList: q<HTMLElement>('.tb-sp-history-list')!,
-    fold: q<HTMLButtonElement>('.tb-sp-fold')!,
     hot: q<HTMLElement>('.tb-sp-hot')!,
     hotCols: Array.from(host.querySelectorAll<HTMLElement>('.tb-sp-hot-col')),
     suggest: q<HTMLElement>('.tb-sp-suggest')!,
@@ -1516,6 +1699,11 @@ function mount() {
   bind()
   prefetchHomePanel()
   syncKeywordFromUrl()
+  // 顶栏底色跟着当前页的内容区走（首页 #f8f9fa / 动态页 #F0F4F9 …）。
+  // 先读一次兜住首帧，再等 600ms 读一次 —— 动态页的 body 底色是脚本后设的，早了读到透明。
+  syncPageBg()
+  window.setTimeout(syncPageBg, 600)
+  watchPageBg()
   void loadNav()
   // 未读红点不占首屏：等空闲（见 loadUnread 的注释）
   whenIdle(() => { void loadUnread() })
@@ -1531,11 +1719,17 @@ function unmount() {
   user = null
   panelFilled = false
   hotWords = null
+  lastHistorySig = ''
+  lastHotSig = ''
   activeRow = -1
   userLoaded = false
   openPop = null
   popCache.clear()
   popPending.clear()
+  bgObserver?.disconnect()
+  bgObserver = null
+  // 顶栏关掉后 `--bili-tb-bg` 不该留在 <html> 上，否则别的模块读到的是上个页面的值
+  document.documentElement.style.removeProperty('--bili-tb-bg')
 }
 
 /** 搜索页：把地址栏里的关键词回填到我们自己的搜索框（原生顶栏那版也有这一步） */
@@ -1543,7 +1737,11 @@ function syncKeywordFromUrl() {
   if (!els) return
   if (location.hostname !== 'search.bilibili.com') return
   const kw = new URLSearchParams(location.search).get('keyword') || ''
-  if (kw && document.activeElement !== els.input) els.input.value = kw
+  if (kw && document.activeElement !== els.input) {
+    els.input.value = kw
+    // 直接写了 value，输入事件不会触发 —— 清空键的显隐得自己补一次（见 syncClear）
+    syncClear()
+  }
 }
 
 /** 「投稿按钮移除」：只切一个 root class，纯 CSS 生效（见 selfTopbar.css §4） */
@@ -1553,6 +1751,8 @@ function applyUploadHide(on: boolean) {
 
 function apply(enabled: boolean) {
   document.documentElement.classList.toggle(ROOT_ON, enabled)
+  // 反向类见 ROOT_OFF 的注释：搜索页画布那条规则靠它「默认生效、关掉才撤」
+  document.documentElement.classList.toggle(ROOT_OFF, !enabled)
   // 边距类跟顶栏一起挂：顶栏不在时它不命中任何元素，但留着会让「关掉再打开」少一次重排
   document.documentElement.classList.toggle(ROOT_EDGE, enabled && isEdgePage())
   if (enabled) {
@@ -1567,13 +1767,14 @@ function apply(enabled: boolean) {
   }
 }
 
-/** 参与涟漪的控件：**只限顶栏弹出来的浮层**（1.2.5 v030 收窄）。
+/** 参与涟漪的控件：浮层 + 搜索栏（1.2.6 v065 按 A1 融合态接入指南加回搜索栏）。
  *  设置面板那套选择器在这边一个都不命中，所以单独给一份。
  *  顶栏关掉时这些选择器一个都不命中，监听留着没有副作用（见 setupSelfTopbar 的注释）。
  *
- *  v029 曾经把顶栏本体按钮（首页 / 动态 / 右侧图标 / 登录 / 投稿）和搜索面板的
- *  历史药丸 / 热搜词条也加进来，用户反馈「点击特效太多」→ v030 全部撤掉，
- *  只保留悬停才出现的那几个浮层。别再顺手加回去。 */
+ *  v029 曾把顶栏本体按钮（首页 / 动态 / 右侧图标 / 登录 / 投稿）和历史药丸 / 热搜词条
+ *  一起加进来，用户反馈「点击特效太多」→ v030 全撤。v065 按新设计稿只放回**搜索栏**
+ *  这一组（搜索键 / 清空 / 历史胶囊 / 热搜行）：它们是面板里唯一的点击目标，
+ *  没有涟漪就和面板的展开动效脱节。顶栏本体按钮仍然不装。 */
 const TOPBAR_RIPPLE = [
   '.tb-pop-tab', // 视频 / 直播 / 番剧 等分类
   '.tb-pop-action', // 「查看全部」「播放全部」
@@ -1581,6 +1782,11 @@ const TOPBAR_RIPPLE = [
   '.tb-media', // 动态 / 历史 / 收藏的内容卡
   '.tb-media-del', // 历史卡的删除按钮
   '.tb-pop-empty a', // 空态里的「去登录」
+  '.tb-search-btn', // 搜索栏右侧那颗圆键
+  '.tb-search-clear', // 搜索栏里那颗清空叉（1.2.7 v002）
+  '.tb-sp-clear', // 历史区「清空」
+  '.tb-sp-chip', // 历史词条胶囊
+  '.tb-sp-row', // 热搜 / 联想行
 ].join(',')
 
 export function setupSelfTopbar(): () => void {

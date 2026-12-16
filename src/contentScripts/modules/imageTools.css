@@ -56,11 +56,11 @@
 }
 
 .blie-img-tool:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .blie-img-tool:active {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .blie-img-tool svg {
@@ -76,7 +76,11 @@
 }
 
 /* 涟漪节点样式在 ripple.css（全仓库唯一一份），由 imageTools.ts 的 installRipple() 注入；
-   按钮本身 color: #fff，currentColor 就是白色涟漪。 */
+   按钮本身 color: #fff，currentColor 就是白色涟漪。
+
+   为什么这里**不**读 `--gm3-*`：这颗胶囊压在任意照片上，跟播放页的黑白操作栏是同一类
+   「媒体控件」—— 底色必须永远偏深、图标必须永远偏亮，跟着主题变成浅色底就看不见了。
+   只借 M3 的状态层比例（悬停 8% / 按下 12%），颜色仍是白色。 */
 
 /* 窄屏：胶囊整体缩一档，别压到左右翻页箭头 */
 @media (width <= 640px) {

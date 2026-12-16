@@ -14,3 +14,10 @@ export function hasWebFullscreenClass(body: HTMLElement | null = document.body):
   if (!body) return false
   return WEB_FS_CLASSES.some(cls => body.classList.contains(cls))
 }
+
+/** 首页路径正则：兼容 `/`、`/index.html` 以及 `/zh-Hans` 等语言前缀 */
+export const HOME_PATH = /^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/?)?(?:index\.html)?$/
+
+export function isHomePathname(pathname: string = location.pathname): boolean {
+  return HOME_PATH.test(pathname)
+}

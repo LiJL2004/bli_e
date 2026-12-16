@@ -14,6 +14,7 @@
 
 import { EventBag } from '../eventBag'
 import { openSelfViewer, toMidThumbUrl, toOriginalImageUrl, type SelfViewerItem } from './imageViewerSelf'
+import { rearmDanmakuHeal } from './videoBeta'
 
 const TAKEOVER_ATTR = 'data-blie-pswp-takeover'
 const JSON_ATTR = 'data-blie-pswp-json'
@@ -61,6 +62,10 @@ export function setupPswpTakeover(): () => void {
     if (!pswpEl)
       return
     busy = true
+    // 打开图片查看器会锁滚动（body 补 17px、播放器跟着重排），B 站弹幕引擎就是在那一下
+    // 把字号算小的（见 videoBeta 的 startDanmakuFontHeal）。**先**把检查窗口重新打开，
+    // 后面接管成不成功都不影响这一下 —— 没接管成功时 B 站那层留着，更需要补刀。
+    rearmDanmakuHeal()
     try {
       const root = document.documentElement
       root.setAttribute(TAKEOVER_ATTR, '')

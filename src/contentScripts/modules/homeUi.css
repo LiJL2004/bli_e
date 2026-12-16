@@ -1,0 +1,300 @@
+/* 首页 UI 优化（Google Material Design 3 风格）
+   只在 html.bili-elite-home-ui 下生效（仅 www.bilibili.com 首页挂），其它页面零命中。
+   动效能力统一复用 motion.css（press / pop / stagger），此处不重复实现。
+   （v065 起封面不再用 .blie-motion-lift 做悬停缩放，见 §2.3 的注释。）
+   不碰顶栏（selfTopbar.css）、不改卡片尺寸（--bili-home-card）、不给卡片加 transform。 */
+
+html.bili-elite-home-ui {
+  --blie-hui-radius: var(--bili-radius-lg, 16px);
+  --blie-hui-radius-sm: var(--bili-radius-sm, 8px);
+  --blie-hui-bg: var(--gm3-surface-low);
+  --blie-hui-surface: var(--gm3-surface-lowest);
+  --blie-hui-surface-alt: var(--gm3-surface-container);
+  --blie-hui-border: var(--gm3-outline-variant);
+  --blie-hui-text: var(--gm3-on-surface);
+  --blie-hui-text-sub: var(--gm3-on-surface-variant);
+  --blie-hui-accent: var(--gm3-primary);
+  --blie-hui-accent-soft: var(--gm3-secondary-container);
+  --blie-hui-accent-on-soft: var(--gm3-on-secondary-container);
+  --blie-hui-state-hover: var(--g-state-hover, rgb(32 33 36 / 8%));
+  --blie-hui-menu-shadow: 0 4px 16px rgb(60 64 67 / 16%), 0 1px 4px rgb(60 64 67 / 10%);
+}
+
+/* 夜间模式：对齐 Google Dark 表面色阶，避免白块 */
+html.bili-elite-home-ui.bili-elite-night {
+  --blie-hui-bg: #131314;
+  --blie-hui-surface: var(--g-dark-surface, #202124);
+  --blie-hui-surface-alt: var(--g-dark-surface-2, #292a2d);
+  --blie-hui-border: #3c4043;
+  --blie-hui-text: var(--g-dark-on-surface, #e8eaed);
+  --blie-hui-text-sub: #9aa0a6;
+  /* 强调色三件套不用重写：它们读的是 `--gm3-*`，`html.bili-elite-night` 上已经换过一档 */
+  --blie-hui-state-hover: rgb(232 234 237 / 10%);
+  --blie-hui-menu-shadow: 0 6px 20px rgb(0 0 0 / 48%);
+}
+
+/* 1. 首页内容区画布（仅作用在内容区，绝不触碰顶栏） */
+html.bili-elite-home-ui body,
+html.bili-elite-home-ui main.bili-feed4-layout {
+  background-color: var(--blie-hui-bg);
+  color: var(--blie-hui-text);
+}
+
+/* 1.1 悬停衬底：对齐搜索页（topbar.css §12）与播放页（videoUi.css）的**中性灰**状态层。
+   以前这里是 Google 蓝 8%（rgb(26 115 232 / 8%)），同一个「悬停」在三个页面是三种颜色；
+   v065 统一成灰 —— 蓝色只留给「选中 / 主操作」，悬停不该抢眼。 */
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor) {
+  --bili-card-radius: var(--blie-hui-radius);
+  --bili-card-fill: rgb(131 131 145 / 30%);
+  --bili-card-fill-active: rgb(131 131 145 / 45%);
+  --bili-card-spread: 6px;
+  background-color: transparent;
+  box-shadow: 0 0 0 0 rgb(131 131 145 / 0%);
+  transition:
+    background-color var(--bili-dur-base) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease);
+}
+
+html.bili-elite-home-ui.bili-elite-night :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor) {
+  --bili-card-fill: rgb(131 131 145 / 20%);
+  --bili-card-fill-active: rgb(131 131 145 / 30%);
+  box-shadow: 0 0 0 0 rgb(131 131 145 / 0%);
+}
+
+/* 2. 卡片外壳与封面圆角（不改 width，不加 transform，保留绝对定位浮层包含块） */
+html.bili-elite-home-ui .bili-video-card,
+html.bili-elite-home-ui .bili-live-card {
+  border-radius: var(--blie-hui-radius);
+}
+
+html.bili-elite-home-ui .bili-video-card__image--link,
+html.bili-elite-home-ui .bili-video-card__image,
+html.bili-elite-home-ui .bili-video-card__image--wrap,
+html.bili-elite-home-ui picture.bili-video-card__cover,
+html.bili-elite-home-ui .bili-live-card__cover {
+  border-radius: var(--blie-hui-radius);
+  overflow: hidden;
+}
+
+/* 2.1 封面容器：关掉 B 站的 `transition: all`。
+   实测这两个元素上写着 transition-property: all —— 我们改圆角 / overflow 时会被它
+   过渡一次，加载初期能看到「圆角从 0 长出来」；图片到达时 background 的变化也会被它
+   拖一帧。这里显式关掉，过渡只留给 img 自己的 scale（hover 抬升）。 */
+html.bili-elite-home-ui .bili-video-card__image--wrap,
+html.bili-elite-home-ui picture.bili-video-card__cover {
+  transition: none;
+}
+
+/* 2.2 封面加载：淡入，不要硬切。
+   B 站的做法是 img 一直 opacity: 1 —— 图片没到就是一块透明（露出 picture 的 #f1f2f3 灰底），
+   图片一到内容直接出现，观感就是「啪」地闪一下。
+   这里把状态拆成两个类，由 homeUi.ts 的 decorateCovers() 负责切：
+     .is-loading  未加载：保持透明，露出灰底（和慢网截图里的占位一致）
+     .is-loaded   已加载：淡入
+
+   注意过渡只写在 .is-loaded 上：首屏就已经 complete 的图（缓存命中）直接加 .is-loaded，
+   值没变化 → 不会触发过渡，刷新时不会整屏封面一起淡入。 */
+html.bili-elite-home-ui .bili-video-card__cover img.is-loading {
+  opacity: 0;
+}
+
+html.bili-elite-home-ui .bili-video-card__cover img.is-loaded {
+  opacity: 1;
+  transition: opacity 200ms var(--bili-ease-out, cubic-bezier(0.05, 0.7, 0.1, 1));
+}
+
+/* 封面不再做悬停缩放（v065 按用户要求撤掉）：
+   首页信息流是「一屏十几张卡」，每张封面在鼠标划过时各放大 2%，整屏跟着抖；
+   悬停反馈只留 §1.1 那层灰色衬底。所以 homeUi.ts 也不再给封面挂 .blie-motion-lift。 */
+
+/* 3. 封面底部渐变遮罩与 Google TV / Photos 风格时长胶囊 */
+html.bili-elite-home-ui .bili-video-card__mask {
+  background: linear-gradient(to top, rgb(0 0 0 / 56%) 0%, rgb(0 0 0 / 0%) 100%);
+  border-radius: 0 0 var(--blie-hui-radius) var(--blie-hui-radius);
+}
+
+html.bili-elite-home-ui .bili-video-card__stats__duration {
+  background-color: rgb(32 33 36 / 74%);
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* 4. 标题与 UP 主信息区排版 */
+html.bili-elite-home-ui h3.bili-video-card__info--tit {
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 22px;
+  height: 44px;
+  overflow: hidden;
+  letter-spacing: -0.01em;
+  color: var(--blie-hui-text);
+}
+
+html.bili-elite-home-ui .bili-video-card__info--tit a {
+  color: inherit;
+}
+
+html.bili-elite-home-ui .bili-video-card__info--bottom,
+html.bili-elite-home-ui .bili-video-card__info--owner,
+html.bili-elite-home-ui .bili-video-card__info--author,
+html.bili-elite-home-ui .bili-video-card__info--date {
+  color: var(--blie-hui-text-sub);
+  transition: color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-home-ui .bili-video-card__info--owner:hover,
+html.bili-elite-home-ui .bili-video-card__info--owner:hover .bili-video-card__info--author {
+  color: var(--blie-hui-accent);
+}
+
+/* 「已关注」标签：只命中 JS 打标后的 .bili-elite-followed，绝不误伤「1万点赞」，高度锁 17px 防错位 */
+html.bili-elite-home-ui .bili-video-card__info--icon-text.bili-elite-followed {
+  height: 17px;
+  line-height: 17px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background-color: var(--blie-hui-accent-soft);
+  color: var(--blie-hui-accent-on-soft);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* 5. 右下角「⋮」按钮：保持原位 absolute 与无 overflow: hidden，保住 ::after 30px 命中区；
+   不做涟漪，按下缩放复用 .blie-motion-press */
+html.bili-elite-home-ui .bili-video-card__info--no-interest {
+  --blie-press-scale: 0.92;
+  background-color: transparent;
+  border-radius: 9999px;
+  color: var(--blie-hui-text-sub);
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.bili-elite-home-ui .bili-video-card__info--no-interest::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+}
+
+html.bili-elite-home-ui .bili-video-card__info--no-interest:hover {
+  background-color: var(--blie-hui-state-hover);
+  color: var(--blie-hui-text);
+}
+
+/* 6. 「⋮」弹出菜单：外层 Vue 过渡钉死 opacity: 1，内层复用 .blie-motion-pop + .is-open */
+html.bili-elite-home-ui .vui_popover:has(> .bili-video-card__info--popover)[class*='-enter-from'],
+html.bili-elite-home-ui .vui_popover:has(> .bili-video-card__info--popover)[class*='-leave'],
+html.bili-elite-home-ui .vui_popover:has(> .bili-live-card__info--popover)[class*='-enter-from'],
+html.bili-elite-home-ui .vui_popover:has(> .bili-live-card__info--popover)[class*='-leave'] {
+  opacity: 1 !important;
+}
+
+html.bili-elite-home-ui .vui_popover-content.bili-video-card__info--popover,
+html.bili-elite-home-ui .vui_popover-content.bili-live-card__info--popover {
+  /* 菜单贴着卡片右下角向下展开（popper placement = bottom-end），
+     所以缩放原点取右上角 —— 用默认的 center 会像从菜单中心长出来、浮在空中 */
+  --blie-pop-origin: top right;
+
+  background-color: var(--blie-hui-surface);
+  border: 1px solid var(--blie-hui-border);
+  border-radius: var(--bili-radius-md, 12px);
+  box-shadow: var(--blie-hui-menu-shadow);
+  padding: 6px;
+}
+
+html.bili-elite-home-ui .bili-video-card__info--no-interest-panel,
+html.bili-elite-home-ui .bili-live-card__info--no-interest-panel {
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+html.bili-elite-home-ui .bili-video-card__info--no-interest-panel--item,
+html.bili-elite-home-ui .bili-live-card__info--no-interest-panel--item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-color: var(--blie-hui-accent);
+  -webkit-tap-highlight-color: transparent;
+  border-radius: var(--blie-hui-radius-sm);
+  padding: 9px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  background-color: transparent;
+  color: var(--blie-hui-text);
+  transition: background-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-home-ui .bili-video-card__info--no-interest-panel--item:hover,
+html.bili-elite-home-ui .bili-live-card__info--no-interest-panel--item:hover {
+  background-color: var(--blie-hui-state-hover);
+}
+
+/* 7. 「已标记不感兴趣」提示横条（外观由本文件管，「撤销」胶囊按钮复用 .blie-motion-press 与涟漪） */
+html.bili-elite-home-ui .bili-video-card__no-interest {
+  box-sizing: border-box;
+  background-color: var(--blie-hui-surface-alt);
+  border: 1px solid var(--blie-hui-border);
+  border-radius: var(--blie-hui-radius);
+  overflow: hidden;
+}
+
+html.bili-elite-home-ui .bili-video-card__no-interest .no-interest-title {
+  color: var(--blie-hui-text);
+  font-weight: 500;
+}
+
+html.bili-elite-home-ui .bili-video-card__no-interest .no-interest-desc {
+  color: var(--blie-hui-text-sub);
+}
+
+html.bili-elite-home-ui .bili-video-card__no-interest .revert-btn {
+  --blie-press-scale: 0.95;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-color: var(--blie-hui-accent);
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 9999px;
+  padding: 4px 14px;
+  background-color: var(--blie-hui-accent-soft);
+  color: var(--blie-hui-accent-on-soft);
+  font-weight: 500;
+  border: none;
+}
+
+html.bili-elite-home-ui .bili-video-card__no-interest .revert-btn:hover {
+  background-color: var(--bili-card-fill-active);
+}
+
+/* 8. 骨架占位圆角同步（仅加载态，不加呼吸或扫光） */
+html.bili-elite-home-ui .bili-video-card__skeleton:not(.hide) .bili-video-card__skeleton--cover,
+html.bili-elite-home-ui .floor-skeleton,
+html.bili-elite-home-ui .bili-live-card__skeleton {
+  border-radius: var(--blie-hui-radius);
+}
+
+/* 9. 无障碍降级（.blie-motion-* 已在 motion.css 内自带降级，这里仅收口卡片自身过渡与封面悬停） */
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor),
+  html.bili-elite-home-ui .bili-video-card__info--bottom,
+  html.bili-elite-home-ui .bili-video-card__info--owner,
+  html.bili-elite-home-ui .bili-video-card__info--author,
+  html.bili-elite-home-ui .bili-video-card__info--date,
+  html.bili-elite-home-ui .bili-video-card__info--no-interest-panel--item,
+  html.bili-elite-home-ui .bili-live-card__info--no-interest-panel--item {
+    transition: none;
+  }
+
+  html.bili-elite-home-ui .vui_popover-content.bili-video-card__info--popover,
+  html.bili-elite-home-ui .vui_popover-content.bili-live-card__info--popover {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}

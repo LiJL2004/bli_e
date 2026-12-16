@@ -11,13 +11,23 @@
  *      搜索面板、顶栏触发的浮层，以及首页卡片的描边 / 悬停衬底。
  *
  * 配色：顶栏 #1a1b1f 渐变（往下略微压暗，避免整条纯色显得发灰），面板卡片 #202226，
- * 描边统一 白 8%，强调色 #6fb0ff —— 比品牌蓝 #00aeec 在深底上对比度高一档。
+ * 描边统一 白 8%，强调色 var(--gm3-primary) —— 比品牌蓝 #00aeec 在深底上对比度高一档。
  *
  * 选择器里带 body 是为了稳定压过 topbar.css 里那些 `!important` 的浅色规则
  * （多一个元素选择器，同权重下必然赢），不依赖样式表注入顺序。
  */
 
 /* ===== 1. 顶栏 ===== */
+/* 顶栏底色变量跟着夜间走：`selfTopbar.css` §1.2 会用它刷原生顶栏那 64px 的占位区，
+   白天是 #f8f9fa、夜间必须是深色，否则自绘顶栏的渐变末段会透出一块浅灰。 */
+html.bili-elite-night.bili-elite-tb-on {
+  --bili-tb-bg: #18191c;
+}
+/* 搜索页画布在 topbarOptimize.ts 里写了一份**内联**底色（#f8f9fa，为了首帧就是最终色）。
+   内联样式只能被 `!important` 压，夜间必须在这里盖回深色，否则整页亮一档。 */
+html.bili-elite-night.bili-elite-search-page {
+  background-color: var(--bili-tb-bg) !important;
+}
 /* 用 inset 阴影画下缘那道发丝线，不用 border —— border 会把 64px 的顶栏撑高 1px，
    下面所有内容跟着跳。 */
 html.bili-elite-night body .bili-header .bili-header__bar {
@@ -38,7 +48,7 @@ html.bili-elite-night body .bili-header .bili-header__bar .right-entry__item:not
 html.bili-elite-night body .bili-header .bili-header__bar .left-entry__item-trigger:hover,
 html.bili-elite-night body .bili-header .bili-header__bar .right-entry__item:not(.right-upload-entry):hover,
 html.bili-elite-night body .bili-header .bili-header__bar .right-entry__item:not(.right-upload-entry):hover .trigger-text {
-  color: #6fb0ff !important;
+  color: var(--gm3-primary) !important;
 }
 
 /* 1.2 顶栏材质开着时：玻璃层换成深色遮罩。这里只换颜色，模糊 / 结构仍由 topbar.css 负责。
@@ -75,12 +85,12 @@ html.bili-elite-night.bili-elite-glass.bili-elite-topbar-fade body .bili-header.
   background-color: transparent !important;
   background-image: linear-gradient(
     180deg,
-    rgba(26, 27, 31, 0.98) 0%,
-    rgba(26, 27, 31, 0.96) 45%,
-    rgba(26, 27, 31, 0.86) 70%,
-    rgba(26, 27, 31, 0.62) 86%,
-    rgba(26, 27, 31, 0.26) 96%,
-    rgba(26, 27, 31, 0) 100%
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.98) 0%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.96) 45%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.86) 70%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.62) 86%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.26) 96%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0) 100%
   ) !important;
 }
 
@@ -96,7 +106,8 @@ html.bili-elite-night.bili-elite-glass #bili-elite-tb {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
 }
 html.bili-elite-night.bili-elite-glass #bili-elite-tb::before {
-  background-color: rgba(26, 27, 31, max(0.72, var(--bili-topbar-tint, 0.62))) !important;
+  /* 与白天同一套：底色取当前页的实际底色（`--bili-tb-rgb`），夜间就是 body 那块深灰 */
+  background-color: rgba(var(--bili-tb-rgb, 26, 27, 31), max(0.72, var(--bili-topbar-tint, 0.62))) !important;
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 62%) !important;
   -webkit-backdrop-filter: blur(var(--bili-topbar-blur, 24px)) saturate(180%) brightness(0.55) !important;
   backdrop-filter: blur(var(--bili-topbar-blur, 24px)) saturate(180%) brightness(0.55) !important;
@@ -110,39 +121,41 @@ html.bili-elite-night.bili-elite-glass.bili-elite-topbar-fade #bili-elite-tb::be
   background-color: transparent !important;
   background-image: linear-gradient(
     180deg,
-    rgba(26, 27, 31, 0.98) 0%,
-    rgba(26, 27, 31, 0.96) 45%,
-    rgba(26, 27, 31, 0.86) 70%,
-    rgba(26, 27, 31, 0.62) 86%,
-    rgba(26, 27, 31, 0.26) 96%,
-    rgba(26, 27, 31, 0) 100%
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.98) 0%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.96) 45%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.86) 70%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.62) 86%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0.26) 96%,
+    rgba(var(--bili-tb-rgb, 26, 27, 31), 0) 100%
   ) !important;
   border-bottom-color: transparent !important;
 }
 html.bili-elite-night #bili-elite-tb .tb-icon:hover,
 html.bili-elite-night #bili-elite-tb .tb-login:hover {
-  color: #6fb0ff;
+  color: var(--gm3-primary);
   /* v029 由 0.08 加深到 0.10：与白天模式那套「悬停阴影略微加深」同步（仍逐字相同） */
   background: rgba(255, 255, 255, 0.10);
 }
 html.bili-elite-night #bili-elite-tb .tb-entry > a:hover,
 html.bili-elite-night #bili-elite-tb .tb-entry.is-open > a {
-  color: #6fb0ff;
+  color: var(--gm3-primary);
   /* 与上面 `.tb-icon:hover` 的夜间值一致（1.2.1 v007 起左侧也有衬底了；v029 同步加深） */
   background: rgba(255, 255, 255, 0.10);
 }
-html.bili-elite-night #bili-elite-tb .tb-search-form {
+/* 1.2.6 v065：底色从 `.tb-search-form` 提到了外壳 `.tb-search` 上（一体化融合态），
+   夜间这份覆盖要跟着换宿主 —— 还写 form 的话深色底会整个消失，搜索框夜里变回亮色 */
+html.bili-elite-night #bili-elite-tb .tb-search {
   background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.10);
 }
-html.bili-elite-night #bili-elite-tb .tb-search-form:hover {
+html.bili-elite-night #bili-elite-tb .tb-search:hover {
   background: rgba(255, 255, 255, 0.12);
 }
-html.bili-elite-night #bili-elite-tb .tb-search.is-focus .tb-search-form {
+/* 聚焦 / 展开同一种表情（v066）：面板开着时点空白处会让输入框失焦，
+   只认 is-focus 的话深色底会当场掉回 8% 半透白，和白天那处是同一个 bug */
+html.bili-elite-night #bili-elite-tb .tb-search:is(.is-focus, .is-open) {
   background: #232428;
-  /* 聚焦光环在 ::after 上，这里只换颜色 */
-  --bili-search-ring: #6fb0ff;
-  --bili-search-ring-40: rgba(111, 176, 255, 0.4);
-  --bili-search-ring-30: rgba(111, 176, 255, 0.3);
+  border-color: color-mix(in srgb, var(--gm3-primary) 46%, transparent);
 }
 html.bili-elite-night #bili-elite-tb .tb-search-input {
   color: rgba(255, 255, 255, 0.92);
@@ -153,17 +166,9 @@ html.bili-elite-night #bili-elite-tb .tb-search-input::placeholder {
 html.bili-elite-night #bili-elite-tb .tb-search-btn {
   color: rgba(255, 255, 255, 0.92);
 }
-html.bili-elite-night #bili-elite-tb .tb-search-form:hover .tb-search-btn,
-html.bili-elite-night #bili-elite-tb .tb-search.is-focus .tb-search-btn,
+html.bili-elite-night #bili-elite-tb .tb-search:is(.is-focus, .is-open) .tb-search-btn,
 html.bili-elite-night #bili-elite-tb .tb-search-btn:hover {
-  color: #6fb0ff;
-}
-html.bili-elite-night #bili-elite-tb .tb-search-btn::after {
-  background: #6fb0ff;
-}
-html.bili-elite-night #bili-elite-tb .tb-sp {
-  background: #202226;
-  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--gm3-primary);
 }
 html.bili-elite-night #bili-elite-tb .tb-sp-title {
   color: rgba(255, 255, 255, 0.92);
@@ -171,15 +176,6 @@ html.bili-elite-night #bili-elite-tb .tb-sp-title {
 html.bili-elite-night #bili-elite-tb .tb-sp-clear,
 html.bili-elite-night #bili-elite-tb .tb-sp-empty {
   color: #8b8f96;
-}
-/* 历史区的「展开 / 收起」：文字与那条分隔线都要跟着深色走，
-   否则亮色 #f1f2f3 的线会在深底上变成一道白光 */
-html.bili-elite-night #bili-elite-tb .tb-sp-fold {
-  color: #8b8f96;
-  border-top-color: rgba(255, 255, 255, 0.08);
-}
-html.bili-elite-night #bili-elite-tb .tb-sp-fold:hover {
-  color: #6fb0ff;
 }
 html.bili-elite-night #bili-elite-tb .tb-sp-rank {
   color: rgba(255, 255, 255, 0.92);
@@ -199,7 +195,7 @@ html.bili-elite-night #bili-elite-tb .tb-sp-chip {
 html.bili-elite-night #bili-elite-tb .tb-sp-chip:hover,
 html.bili-elite-night #bili-elite-tb .tb-sp-chip.is-active {
   background: rgba(255, 255, 255, 0.14);
-  color: #6fb0ff;
+  color: var(--gm3-primary);
 }
 html.bili-elite-night #bili-elite-tb .tb-sp-chip-del {
   color: rgba(255, 255, 255, 0.4);
@@ -207,28 +203,11 @@ html.bili-elite-night #bili-elite-tb .tb-sp-chip-del {
 html.bili-elite-night #bili-elite-tb .tb-avatar-img {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
-/* 右侧悬停浮层（纯白卡片那套）：底色 / 文字 / 分割线 / 悬停底
-   材质关着时是一块实底卡片；材质开着时换成深色玻璃，见下面那条 */
+/* 右侧悬停浮层（纯白卡片那套）：底色 / 文字 / 分割线 / 悬停底 */
 html.bili-elite-night #bili-elite-tb .tb-pop-card {
   background: #202226;
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
-}
-/* 「触发面板材质」开着时的悬停浮层：和 §4 频道面板 / §4.3 ⋮ 菜单同一套深色玻璃值
-   （底色取遮罩滑块与 78% 的较大者，浅色遮罩也压得住；模糊降饱和、压暗） */
-html.bili-elite-night.bili-elite-homepanel-glass #bili-elite-tb .tb-pop-card {
-  background-color: rgba(26, 27, 31, max(0.78, var(--bili-homepanel-tint, 0.61)));
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 70%);
-  -webkit-backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(180%) brightness(0.55);
-  backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(180%) brightness(0.55);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 18px 44px rgba(0, 0, 0, 0.42),
-    0 4px 12px rgba(0, 0, 0, 0.28);
-}
-html.bili-elite-night.bili-elite-homepanel-glass #bili-elite-tb .tb-media:hover,
-html.bili-elite-night.bili-elite-homepanel-glass #bili-elite-tb .tb-fav-cat:hover {
-  background-color: rgba(255, 255, 255, 0.08);
 }
 html.bili-elite-night #bili-elite-tb .tb-pop-title,
 html.bili-elite-night #bili-elite-tb .tb-media,
@@ -253,7 +232,7 @@ html.bili-elite-night #bili-elite-tb .tb-pop-tab:hover {
   color: #fff;
 }
 html.bili-elite-night #bili-elite-tb .tb-pop-tab.is-active {
-  color: #6fb0ff;
+  color: var(--gm3-primary);
 }
 html.bili-elite-night #bili-elite-tb .tb-pop-tab.is-active:hover {
   background-color: transparent;
@@ -266,7 +245,7 @@ html.bili-elite-night #bili-elite-tb .tb-user-link {
 html.bili-elite-night #bili-elite-tb .tb-pop-action:hover,
 html.bili-elite-night #bili-elite-tb .tb-msg-item:hover,
 html.bili-elite-night #bili-elite-tb .tb-user-link:hover {
-  color: #6fb0ff;
+  color: var(--gm3-primary);
 }
 /* 未读气泡的描边圈跟着顶栏底色走，深色下用顶栏那块深灰而不是白色 */
 html.bili-elite-night #bili-elite-tb .tb-badge {
@@ -281,7 +260,7 @@ html.bili-elite-night #bili-elite-tb .tb-fav-cat:hover {
   background-color: rgba(255, 255, 255, 0.06);
 }
 html.bili-elite-night #bili-elite-tb .tb-fav-cat.is-active {
-  color: #6fb0ff;
+  color: var(--gm3-primary);
 }
 html.bili-elite-night #bili-elite-tb .tb-fav-cat.is-active:hover {
   background-color: transparent;
@@ -314,7 +293,7 @@ html.bili-elite-night #app > .bg {
 }
 
 /* 1.5 悬停光晕的夜间配色（结构见 topbar.css §2.3）。
-   白天用品牌蓝 #00aeec，深底上换成强调色 #6fb0ff —— 顶栏文字 hover 也是这个色，
+   白天用品牌蓝 #00aeec，深底上换成强调色 var(--gm3-primary) —— 顶栏文字 hover 也是这个色，
    光晕和文字同一个调子。选择器带 .bili-elite-home-opt 是为了稳压 topbar.css 里
    那条同权重的 `html.bili-elite-home-opt` 声明，不依赖样式表的注入顺序。 */
 html.bili-elite-night.bili-elite-home-opt {
@@ -325,16 +304,6 @@ html.bili-elite-night.bili-elite-home-opt {
 html.bili-elite-night body .bili-header .center-search-container .center-search__bar #nav-searchform {
   background-color: #202226 !important;
   background-image: none !important;
-}
-/* 「搜索框材质」开着时保留毛玻璃，只把白色遮罩换成深色 */
-html.bili-elite-night.bili-elite-searchbox-glass body .bili-header .center-search-container .center-search__bar #nav-searchform {
-  background-color: rgba(26, 27, 31, max(0.72, var(--bili-searchbox-tint, 0.62))) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 62%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-searchbox-blur, 20px)) saturate(180%) brightness(0.6) !important;
-  backdrop-filter: blur(var(--bili-searchbox-blur, 20px)) saturate(180%) brightness(0.6) !important;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 2px 10px rgba(0, 0, 0, 0.35) !important;
 }
 html.bili-elite-night .bili-header .nav-search-input {
   color: rgba(255, 255, 255, 0.9) !important;
@@ -358,12 +327,6 @@ html.bili-elite-night body .bili-header .search-panel {
   border-color: rgba(255, 255, 255, 0.08) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
 }
-html.bili-elite-night.bili-elite-searchpanel-glass body .bili-header .search-panel {
-  background-color: rgba(26, 27, 31, max(0.78, var(--bili-searchpanel-tint, 0.76))) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-searchpanel-blur, 30px)) saturate(180%) brightness(0.55) !important;
-  backdrop-filter: blur(var(--bili-searchpanel-blur, 30px)) saturate(180%) brightness(0.55) !important;
-}
 html.bili-elite-night .bili-header .search-panel .header .title {
   color: #e6e8ec !important;
 }
@@ -377,7 +340,7 @@ html.bili-elite-night .bili-header .histories .history-item {
 html.bili-elite-night .bili-header .histories .history-item:hover,
 html.bili-elite-night .bili-header .histories .history-item:focus {
   background: rgba(255, 255, 255, 0.14) !important;
-  color: #6fb0ff !important;
+  color: var(--gm3-primary) !important;
 }
 html.bili-elite-night .bili-header .trending-item.active,
 html.bili-elite-night .bili-header .trending-item:hover,
@@ -400,20 +363,8 @@ html.bili-elite-night #bili-elite-home-panel .channel-panel__item {
 }
 html.bili-elite-night #bili-elite-home-panel .channel-panel__item:hover {
   background-color: rgba(255, 255, 255, 0.08);
-  color: #6fb0ff;
+  color: var(--gm3-primary);
 }
-/* 「触发面板材质」开着时：玻璃层换深色 */
-html.bili-elite-night.bili-elite-homepanel-glass #bili-elite-home-panel .bili-elite-panel-card {
-  background-color: rgba(26, 27, 31, max(0.78, var(--bili-homepanel-tint, 0.61))) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(180%) brightness(0.55) !important;
-  backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(180%) brightness(0.55) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-html.bili-elite-night.bili-elite-homepanel-glass #bili-elite-home-panel .bili-header-channel-panel {
-  background: transparent !important;
-}
-
 /* 4.2 头像 / 消息 / 动态 / 收藏 / 历史的悬停浮层：只换容器底色。
    内层是 B 站自己的组件（登录卡、消息列表…），各自带白底和深色文字 ——
    强行全部透明化会让文字看不见，保持原样反而更好读。 */
@@ -423,27 +374,13 @@ html.bili-elite-night .bili-header .v-popover .v-popover-content {
 }
 
 /* 4.3 卡片右下角「⋮」的悬停菜单（内容不感兴趣 / 不想看此UP主）——
-   结构见 topbar.css §7.5。这里只换玻璃层和条目悬停底：条目的文字颜色走 B 站自己的
+   这里只换底色和描边：条目的文字颜色走 B 站自己的
    夜间变量（这个开关会同时打开站点夜间），不用管。 */
 html.bili-elite-night body .vui_popover-content.bili-video-card__info--popover,
 html.bili-elite-night body .vui_popover-content.bili-live-card__info--popover {
   background-color: #202226 !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
-html.bili-elite-night.bili-elite-homepanel-glass body .vui_popover-content.bili-video-card__info--popover,
-html.bili-elite-night.bili-elite-homepanel-glass body .vui_popover-content.bili-live-card__info--popover {
-  background-color: rgba(26, 27, 31, max(0.78, var(--bili-homepanel-tint, 0.61))) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(180%) brightness(0.55) !important;
-  backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(180%) brightness(0.55) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-html.bili-elite-night.bili-elite-homepanel-glass body .bili-video-card__info--no-interest-panel--item:hover,
-html.bili-elite-night.bili-elite-homepanel-glass body .bili-live-card__info--no-interest-panel--item:hover {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  color: #6fb0ff !important;
-}
-
 /* ===== 5. 首页 / 搜索页 / 视频页卡片：B 站原生夜间下的配色微调 =====
    `bili_dark` 把页面底、卡片、文字都换掉了，但「卡片悬停变灰」那组规则
    （见 topbar.css §12.3）里写死的是浅色值：
@@ -456,7 +393,7 @@ html.bili-elite-night.bili-elite-homepanel-glass body .bili-live-card__info--no-
    `#18191c` 这种深底上几乎看不出来（灰被底色吃掉了）。BewlyCat 夜间把同两个 token
    各降一档（--bew-fill-2 30% → 20%、--bew-fill-3 45% → 30%），这里照搬。
    只重定义变量：规则本体在 topbar.css §12.3，不用再写一遍选择器。 */
-html.bili_dark .recommended-container_floor-aside .container > *:not(.load-more-anchor),
+html.bili_dark :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor),
 html.bili_dark .search-page .video-list .bili-video-card,
 html.bili_dark .recommend-list-v1 .video-page-card-small {
   --bili-card-fill: rgb(131 131 145 / 20%);
@@ -479,12 +416,12 @@ html.bili_dark .recommend-list-v1 .video-page-card-small {
    夜间没有对应规则，会各自露出一块白。
    `border-color: transparent` 对齐 §16.1：B 站给 `.floor-card` 写死
    `border: 1px solid #e3e5e7`，夜里那圈白边就是它。 */
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .container > *:not(.load-more-anchor):has(.bili-video-card__skeleton:not(.hide), .floor-skeleton, .bili-live-card__skeleton:not(.hide)),
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .container > .load-more-anchor > *:has(.floor-skeleton, .bili-live-card__skeleton:not(.hide)),
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor):has(.bili-video-card__skeleton:not(.hide), .floor-skeleton, .bili-live-card__skeleton:not(.hide)),
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor > *:has(.floor-skeleton, .bili-live-card__skeleton:not(.hide)),
 html.bili_dark.bili-elite-home-opt .bili-elite-skeleton-fill__cell,
 html.bili_dark.bili-elite-home-opt .bili-elite-ghost-fill__cell,
 html.bili_dark.bili-elite-home-opt .bili-elite-cell-blank,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .container > .load-more-anchor::before {
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor::before {
   background-color: rgba(255, 255, 255, 0.06) !important;
   border-color: transparent !important;
 }
@@ -492,13 +429,13 @@ html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .container
 /* 灰块的底色与斜向亮带：白天是 1.0.3 那版的 `#e9ecf0` 渐变，夜间换成白色低透明度 ——
    深底上直接用 #e9ecf0 会是一整块发光的白板。段位与白天一致（14% → 20% → 14%）。
    直播骨架那三个类名同样并进来，和白天 §16.3 保持一致。 */
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--cover,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--text,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--light,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--cover,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--text,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--light,
-html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .floor-skeleton .skeleton-item {
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--cover,
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--text,
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--light,
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--cover,
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--text,
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--light,
+html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item {
   background-color: rgba(255, 255, 255, 0.14) !important;
   background-image: linear-gradient(120deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.2) 46%, rgba(255, 255, 255, 0.14)) !important;
 }
@@ -509,11 +446,11 @@ html.bili_dark.bili-elite-home-opt .recommended-container_floor-aside .floor-ske
    topbar.css 那条同权重的规则。 */
 html.bili_dark body .bili-video-card__info--icon-text.bili-elite-followed {
   background: rgba(138, 180, 248, 0.18);
-  color: #d3e3fd;
+  color: var(--gm3-on-primary-container);
 }
 
 html.bili_dark body .bili-video-card__info--icon-text.bili-elite-followed::before {
-  background-color: #8ab4f8;
+  background-color: var(--gm3-primary);
 }
 
 /* 5.3 搜索页筛选按钮（searchOptimize.css「筛选按钮」）的夜间配色：
@@ -529,8 +466,8 @@ html.bili-elite-night.bili-elite-search-only body .i_button_more {
 }
 html.bili-elite-night.bili-elite-search-only body :is(.search-conditions, .live-condition) .vui_button--tab.vui_button--active,
 html.bili-elite-night.bili-elite-search-only body .search-page-live .live-room .room-header .live-type-btn.vui_button--active {
-  background-color: #394457;
-  color: #8AB4F8;
+  background-color: var(--gm3-secondary-container);
+  color: var(--gm3-primary);
 }
 
 /* 5.4 搜索页分类标签栏（searchOptimize.css「分类标签栏」）的夜间配色：照用户给的 demo

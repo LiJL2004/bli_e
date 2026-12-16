@@ -120,6 +120,23 @@ const HALF_SHIFT_VAR = '--bili-vb-half-shift'
 /** 网页全屏 / 全屏：弹幕发送栏整块交回 B 站原生（729×34 那条），见 videoBeta.css §9 */
 const ROOT_SEND_NATIVE = 'bili-elite-vb-send-native'
 const MIRROR_ID = 'mirror-vdcon'
+/**
+ * 页面外壳选择器（1.2.6 v013）：**收藏夹「播放全部」打开的播放列表页 `/list/ml…` 也算播放页**。
+ *
+ * 两页是同一套排版、两个外壳类名：`/video/BVxxx` 用 `.left-container` / `.right-container`，
+ * `/list/ml…` 用 `.playlist-container--left` / `--right`（`#mirror-vdcon` 自己的类也从
+ * `video-container-v1` 变成 `playlist-container`）。里面那几块——标题、播放数据、播放器、
+ * 操作栏、简介、标签、评论——结构完全一样，只是 `#viewbox_report` / `#arc_toolbar_report` /
+ * `#v_desc` 这三个 id 在列表页上没有，容器改带同一组 class（实测两页都唯一）。
+ * 所以这里一律按「id 或 class」取，CSS 那边同一套别名（见 videoBeta.css 顶部注释）。
+ */
+const SHELL_LEFT = '.left-container, .playlist-container--left'
+const SHELL_RAIL = '.right-container-inner, .playlist-container--right'
+const SHELL_REPORT = '#viewbox_report, .video-info-container'
+/** 简介卡：`#v_desc` 只在 /video/ 上有，列表页那个容器只有 class */
+const SHELL_DESC = '#v_desc, .video-desc-container'
+/** 操作栏：`#arc_toolbar_report` 只在 /video/ 上有，列表页改带 `.video-toolbar-container` */
+const SHELL_TOOLBAR = '#arc_toolbar_report, .video-toolbar-container'
 const UP_SELECTOR = '.up-panel-container'
 /** UP 卡片的几何（相对左栏顶边）：离标题的距离 / 宽度 / 自身高度 */
 const UP_Y_VAR = '--bili-vb-up-y'
@@ -228,7 +245,6 @@ const META_SELECTOR = '.video-info-meta'
 /** 标题：卡片的位置锚点（不变量：卡片顶边 = 标题底边 + UP_GAP） */
 const TITLE_SELECTOR = '.video-info-title'
 /** 简介卡：没有简介时的占位、收起态的「可点 / 高亮」（收起展开本身交给 B 站，见 videoBeta.css §11） */
-const DESC_ID = 'v_desc'
 const DESC_INFO = '.basic-desc-info'
 const NODESC_CLASS = 'bili-elite-vb-nodesc'
 /**
@@ -237,8 +253,12 @@ const NODESC_CLASS = 'bili-elite-vb-nodesc'
  * 位置在简介左下角。我们只负责点它，绝不替换它。
  */
 const DESC_TOGGLE = ':scope > .toggle-btn'
-/** 「展开更多 / 收起」按钮的涟漪选择器（1.2.5 v029）：同一颗原版按钮，closest 能带 > 子级选择器 */
-const DESC_RIPPLE = '#v_desc > .toggle-btn'
+/**
+ * 「展开更多 / 收起」按钮的涟漪选择器（1.2.5 v029）：同一颗原版按钮，closest 能带 > 子级选择器。
+ * `:is()` 不能省 —— `SHELL_DESC` 本身就是「id, class」两条，直接拼 `> .toggle-btn` 会变成
+ * 「`#v_desc` 或者 `.video-desc-container > .toggle-btn`」，整张简介卡都会被当成涟漪目标。
+ */
+const DESC_RIPPLE = `:is(${SHELL_DESC}) > .toggle-btn`
 /** B 站此刻处于收起态（可展开）：整张卡可点、悬停高亮（1.2.5 v033 恢复） */
 const DESC_FOLDED = 'bili-elite-vb-desc-folded'
 /**
@@ -350,6 +370,15 @@ let barTargets: HTMLElement[] = []
 /** 发送栏「搬不动就再试」的定时器与截止时间（见 pumpSendingBar） */
 let barRetryTimer = 0
 let barRetryUntil = 0
+/** 弹幕字号守夜的定时器、补刀时刻与「布局变了再补一次」的定时器（见 startDanmakuFontHeal） */
+let dmHealTimer = 0
+let dmHealPushedAt = 0
+let dmHealKick = 0
+/** 「随屏幕缩放」开启时的弹幕字号基线（同字号设置 + 同屏幕模式 + 同播放器高度下不应无故变小） */
+let dmBaseline: { sync: boolean, fontsize: number, playerH: number, screen: string, mode: number } | null = null
+/** 嵌入模式滚动到评论区进入 mini 态时，微任务级修正新弹幕字号（避免渲染后再改回来） */
+let dmMiniObserver: MutationObserver | null = null
+let dmMiniTarget = 0
 /** 首屏早做任务的定时器与已试次数（见 pumpEarly） */
 let earlyTimer = 0
 let earlyTries = 0
@@ -420,11 +449,11 @@ function betaOn() {
 /**
  * 半顶栏此刻该不该生效：三个开关全开才算（见 ROOT_HALF 的注释）。
  * 读的是内存里的 config（`get`），不碰 DOM —— 观察器 / ResizeObserver 里也能安全调用。
+ *
+ * 1.3.0 v013：从「实验室」重新开放（features.ts 取消 hidden），恢复读取开关。
  */
 function halfTopbarOn(): boolean {
-  // 嵌入模式没有自绘顶栏（那个 iframe 里一个模块都没装），半顶栏无从谈起
-  if (isEmbedMode()) return false
-  return !!betaOn() && !!get('customTopbar') && !!get('videoHalfTopbar')
+  return get('videoHalfTopbar')
 }
 
 /**
@@ -490,9 +519,15 @@ function computeEmbedSplit(vw: number, vh: number, gutter: number, gap: number) 
   return { videoW, videoH: (videoW * 9) / 16 }
 }
 
+/** 扣除锁滚动（如看图器 lockScroll）在 <html> 上补的 paddingRight，避免开合浮层时误判视口变宽 */
+function effectiveViewportWidth(root: HTMLElement): number {
+  const padR = root.style.overflow === 'hidden' ? (Number.parseFloat(root.style.paddingRight) || 0) : 0
+  return Math.max(0, root.clientWidth - padR)
+}
+
 function measure() {
   const root = document.documentElement
-  const vw = root.clientWidth
+  const vw = effectiveViewportWidth(root)
   if (!vw) return
   // 宽度真的变了才可能在下面排一次「请 B 站重判简介」（见 scheduleDescRejudge）
   const prevVw = lastVw
@@ -670,7 +705,7 @@ function layoutUp() {
   // 卡片会带着空的 --up-top 画出来，飞出去 363px 再回位。
 
   // ===== 1. 读（全部） =====
-  const left = document.querySelector<HTMLElement>('.left-container')
+  const left = document.querySelector<HTMLElement>(SHELL_LEFT)
   if (!left) return
   const geom = readGeom(left)
   const meta = document.querySelector<HTMLElement>(META_SELECTOR)
@@ -679,7 +714,11 @@ function layoutUp() {
   const up = document.querySelector<HTMLElement>(UP_SELECTOR)
   const titleRect = title ? title.getBoundingClientRect() : null
   const upRect = up ? up.getBoundingClientRect() : null
-  const cols = (geom.sticky || isEmbedMode()) ? getComputedStyle(left).gridTemplateColumns.split(' ') : []
+  // 栅格列宽跟「钉不钉住」无关，一律读：播放列表页（`/list/…`）的左栏 B 站**不给**
+  // `.scroll-sticky`（实测 `position: relative`），以前那个 `geom.sticky` 前置条件让
+  // `--bili-vb-up-w` 永远写不进去，UP 主卡片就退回 `auto`（= 右栏宽，比左栏第 1 列窄一截）。
+  // 读到的不是栅格（`none` / 空）时下面第 3 步的值检查会跳过，不会写出坏值。
+  const cols = getComputedStyle(left).gridTemplateColumns.split(' ')
 
   // ===== 2. 算 =====
   // 左栏 sticky top 的兜底值：播放器挂上 / 评论加载都会改左栏高度，得跟着重算
@@ -833,12 +872,16 @@ function applyLeftTop(sticky: boolean, value: number | null): boolean {
 function watchSizes() {
   if (typeof ResizeObserver === 'undefined') return
   const targets = [
-    document.querySelector<HTMLElement>('.left-container'),
+    document.querySelector<HTMLElement>(SHELL_LEFT),
     document.getElementById('playerWrap'),
     document.querySelector<HTMLElement>(TITLE_SELECTOR),
     // 卡片自己的高度也要盯：它在加载期会从 48 长到 80（头像 / 粉丝数 / 关注按钮陆续到位），
     // --up-h 停在旧值的话左栏第 3 行的占位就短了，简介卡会被拉到卡片身上（叠字）。
     document.querySelector<HTMLElement>(UP_SELECTOR),
+    // 操作栏宽度也会变：B 站按它的 clientWidth 决定 miniSize（举报 / 记笔记 / 更多入口显不显示），
+    // 从 miniSize 切回完整态时内容一下变宽 ~120px，栅格第 2 列跟着变宽、第 1 列变窄 ——
+    // 不重算 --bili-vb-up-w 的话 UP 卡还停在旧宽度上，会压住操作栏（v012）。
+    document.querySelector<HTMLElement>(SHELL_TOOLBAR),
     // mirror 的高度决定「左栏有没有余量钉住」（见 Geom.room）：右栏推荐加载完会让它变高，
     // 左栏从「钉不住」变成「钉得住」，这时卡片得跟着改。
     document.getElementById(MIRROR_ID),
@@ -855,7 +898,7 @@ function watchSizes() {
     // scrollY 1750 那一帧 `up.top − title.bottom` 冲到 1410px，下一帧才归位 ——
     // 用户报的「下滑时往上窜 / 悬浮」就是这一帧。RO 回调本身跑在「布局之后、绘制之前」，
     // 在这里写变量，同一帧就能画对，零延迟。
-    const left = document.querySelector<HTMLElement>('.left-container')
+    const left = document.querySelector<HTMLElement>(SHELL_LEFT)
     if (left)
       syncUpPin(left)
     if (rafSize) return
@@ -962,7 +1005,7 @@ function clearUpTop() {
  * 所以这个观察器几乎不花钱，但能保证卡片和左栏永远钉在同一处。
  */
 function watchLeftSticky() {
-  const left = document.querySelector<HTMLElement>('.left-container')
+  const left = document.querySelector<HTMLElement>(SHELL_LEFT)
   if (!left || stickyTarget === left) return
   stickyObserver?.disconnect()
   stickyTarget = left
@@ -1172,8 +1215,17 @@ function applyTopics() {
  * 把话题串插成**真链接**（可以点）。只在 `pumpSettle` 判定「B 站渲染完了」之后调用，
  * 所以不会踩到顶栏那次 mount。挂上 `html.bili-elite-vb-topics-live` 之后 CSS 会把伪元素收起，
  * 两者文字一样，切换看不出来。
+ *
+ * **嵌入模式（动态悬浮窗里的播放页）不用这条路**（1.2.6）：插进去的 span 在
+ * `.video-info-detail-list` 里，而那层是 B 站 Vue 管的 —— 播放数据一变（播放量 / 简介刷新）
+ * 整块会被重渲染，span 被冲掉；我们的观察器只盯 `#mirror-vdcon` / `.left-container` /
+ * `.right-container` 的**直接子节点**（不开 subtree，代价太大），深一层的这次删除它收不到，
+ * 于是 span 没了、`topics-live` 还挂在 `<html>` 上 → 伪元素被 `content: none` 收掉
+ * → 悬浮窗里**一个标签都不剩**（实测现象）。伪元素那版读的是 `<html>` 上的 CSS 变量，
+ * Vue 怎么重渲染都碰不到，所以在嵌入模式里只留伪元素：标签照旧在简介卡里，只是不可点。
  */
 function applyTopicsLive() {
+  if (isEmbedMode()) return
   const inner = document.querySelector<HTMLElement>(DESC_LIST)
   const entries = topicEntries()
   if (!inner || !entries.length) return
@@ -1235,7 +1287,7 @@ function pumpSettle() {
  */
 function syncDesc() {
   const root = document.documentElement
-  const desc = document.getElementById(DESC_ID)
+  const desc = document.querySelector<HTMLElement>(SHELL_DESC)
   if (!desc) {
     root.classList.remove(NODESC_CLASS, DESC_FOLDED, DESC_FIT)
     descFit = false
@@ -1259,11 +1311,14 @@ function syncDesc() {
   // 「装得下吗」必须读布局（scrollHeight），而这条路径被叫得**很勤** —— 播放数据（播放量 /
   // 弹幕数）每秒都在变，每次都跟着重算就是每秒几次强制排版。所以只有「形状」变了才重量：
   // 节点换没换 / 行内高度 / 按钮 / 文字长度 / 是否沉浸式，再加 ResizeObserver 报过的尺寸变化。
-  const key = `${descGen}|${immersive ? 1 : 0}|${height}|${btn ? 1 : 0}|${(desc.textContent || '').length}`
+  const key = `${descGen}|${immersive ? 1 : 0}|${height}|${btn ? 1 : 0}|${noDesc ? 1 : 0}|${(desc.textContent || '').length}`
   if (descFitStale || key !== descFitKey) {
     descFitKey = key
     descFitStale = false
-    descFit = !noDesc && !immersive && needDescFit(info, btn, height)
+    // **没有简介也算「装得下」**（1.2.6 v002）：那种稿件卡里只剩播放数据和版权提示，
+    // 根本没有可展开的正文，B 站却照样画一颗「∨」（`.show-more-btn.detail`，见
+    // videoBeta.css §11.1.1）。走 desc-fit 才能把它收掉 —— 留着点下去什么都不会发生。
+    descFit = !immersive && (noDesc || needDescFit(info, btn, height))
   }
   // 「装得下」时不再挂 folded：卡片不该有指针 / 悬停高亮（点了也没东西可展开）
   root.classList.toggle(DESC_FOLDED, folded && !descFit)
@@ -1288,9 +1343,9 @@ function onDescClick(e: MouseEvent) {
   // 宽屏 / 网页全屏下信息区整套交回 B 站，不接管点击
   if (root.classList.contains(ROOT_IMMERSIVE) || !root.classList.contains(DESC_FOLDED)) return
   const target = e.target instanceof Element ? e.target : null
-  const desc = document.getElementById(DESC_ID)
+  const desc = document.querySelector<HTMLElement>(SHELL_DESC)
   // 播放数据那一行是卡片的**兄弟**（叠在同一格），视觉上属于卡片，点它也算点卡片
-  const hit = target?.closest(`#${DESC_ID}`) || target?.closest(META_SELECTOR)
+  const hit = target?.closest(SHELL_DESC) || target?.closest(META_SELECTOR)
   if (!desc || !hit) return
   if (target?.closest('a, img, .toggle-btn')) return
   // 拖选简介里的文字时不要顺手展开
@@ -1323,8 +1378,13 @@ function needDescFit(info: HTMLElement | null, btn: HTMLElement | null, height: 
   const inline = Number.parseFloat(height)
   const inlinePx = height !== 'auto' && Number.isFinite(inline)
   if (!btn) {
-    // 没按钮 = B 站认为不该折叠。行内还留着 px 就是被裁住了，只能我们放开
-    return inlinePx && info.scrollHeight > inline + 1
+    // 没按钮 = B 站认为不该折叠，也就是「没有可展开的东西」。
+    // 行内还留着 px（被裁住又没法展开）时同样要放开，所以这里一律 true。
+    // **1.2.6 v002 从「只有被裁住才 true」放宽到「一律 true」**：悬浮窗里 B 站换了另一套
+    // 折叠 UI（`.show-more-btn.detail` 那颗「∨」，不是 `.toggle-btn`），正文其实一点没裁，
+    // 那颗箭头却一直挂着（用户报的「内容都显示全了还有个小箭头」）。desc-fit 表示
+    // 「没什么可展开」，CSS 拿它把那颗箭头一起收掉 —— 见 videoBeta.css §11.1.1。
+    return true
   }
   const foldH = inlinePx ? inline : DESC_FOLD_LINES * lineHeightOf(info)
   return info.scrollHeight <= foldH + 1
@@ -1351,7 +1411,7 @@ function lineHeightOf(el: HTMLElement): number {
 function watchDescSize() {
   if (typeof ResizeObserver === 'undefined')
     return
-  const desc = document.getElementById(DESC_ID)
+  const desc = document.querySelector<HTMLElement>(SHELL_DESC)
   if (!desc || desc === descSizeTarget)
     return
   descSizeObserver?.disconnect()
@@ -1503,6 +1563,226 @@ function pumpSendingBar() {
 function ensureSendingBar() {
   barRetryUntil = performance.now() + BAR_RETRY_MS
   pumpSendingBar()
+}
+
+/* ===== 弹幕字号被算小了就补一刀（1.2.6 v004 / v005） =====
+   B 站弹幕引擎的字号公式（`getFontSize()`，**随屏幕缩放关掉**那条分支）就是
+   `弹幕字号% × 25px`，最后 `Math.max(12, …)` 兜底 —— 也就是说引擎里那一项是 0 的时候，
+   渲染出来正好卡在 12px 的下限上。而引擎只在**初始化那一刻**从设置里读一次字号，
+   读到空的就一直用（`setDanmakuSetting()` 才会把它推回去）。
+   用户看到的就是「关掉随屏幕缩放之后弹幕小得看不清」，进一次全屏再退出（B 站会重建
+   弹幕组件、重新读设置）就好了 —— 这条补刀等价于那次来回，但不闪、不动布局。
+
+   判据是「跟用户自己存的字号对不上」，不是写死某个像素：关掉随屏幕缩放时正常值就是
+   `字号% × 25`（105% → 26.25px），渲染出来不到它的 80% 才算坏。**开着**随屏幕缩放时
+   字号由播放器高度分档决定，小是正常的，整条跳过。
+
+   播放器实例在页面世界，推回去那一步走 guard.js 的 `blie-elite:dm-font`。
+
+   1.2.6 v007：窗口式补刀改成**常驻守夜**（见 startDanmakuFontHeal 的注释）——
+   引擎被重建的时机（打开图片查看器 / 播放器重排 / 小窗态来回）不在我们手里，
+   「盯 60s 就收工」必然漏掉之后每一次。 */
+const DM_ITEM_SELECTOR = '.bili-danmaku-x-dm'
+/** 引擎里那条公式的基数：`弹幕字号% × 25` */
+const DM_BASE = 25
+/** 渲染值低于「应有值 / 基线」的这个比例就算被算小了（低于 B 站小字号 18/25=0.72，避免误伤） */
+const DM_TOLERANCE = 0.7
+const DM_HEAL_STEP = 1000
+/** 补刀之后先歇这么久：新字号只对**新**弹幕生效，屏上那批小字要飞出去，别在过渡期反复推 */
+const DM_HEAL_COOLDOWN = 8000
+
+/** 用户自己存的弹幕设置；读不到返回 null */
+function storedDmSetting(): { fontsize: number, sync: boolean } | null {
+  try {
+    const raw = localStorage.getItem('bpx_player_profile')
+    if (!raw) return null
+    const prof = JSON.parse(raw) as { dmSetting?: { fontsize?: number, fullscreensync?: boolean } }
+    const dm = prof && prof.dmSetting
+    if (!dm) return null
+    const fs = typeof dm.fontsize === 'number' && dm.fontsize > 0 ? dm.fontsize : 1
+    return { fontsize: fs, sync: dm.fullscreensync === true }
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * 看一帧弹幕的字号，被算小了就补一刀。
+ *
+ * 判据取**众数**（出现次数最多的那个字号），不是最大值也不是最小值：
+ * - 取最小值会被 B 站允许的「小字号」单条（size 18 → 105% 下 18.9px）误伤；
+ * - 取最大值会被**屏上还没飞走的旧弹幕**挡住 —— 引擎刚重建完那一屏是新旧混着的，
+ *   旧的那批（正常字号）条数可能还占多数，最大值一直是好的，于是永远不补。
+ *   整批坏的时候众数一样是坏的，等旧弹幕飞走众数自然翻过来。
+ *
+ * 只读行内 `--fontSize`（B 站写在元素 style 上），不碰 getComputedStyle，不逼样式重算。
+ */
+function healDanmakuFont() {
+  const items = document.querySelectorAll<HTMLElement>(DM_ITEM_SELECTOR)
+  // 屏上没几条的时候判断不了「整批」，等守夜下一轮（那时弹幕已经铺开了）
+  if (items.length < 3) return
+  const dm = storedDmSetting()
+  const seen = new Map<number, number>()
+  for (const el of items) {
+    const fs = Number.parseFloat(el.style.getPropertyValue('--fontSize'))
+    if (!(fs > 0)) continue
+    // 抹到 0.1px：引擎算出来的是 26.25 / 23.141475 这种浮点，别让末位小数拆成两组
+    const key = Math.round(fs * 10) / 10
+    seen.set(key, (seen.get(key) || 0) + 1)
+  }
+  if (!seen.size) return
+  let mode = 0
+  let modeCount = 0
+  for (const [size, count] of seen) {
+    // 条数一样时取大的那组：宁可漏判，也别拿一小撮小字当整批
+    if (count > modeCount || (count === modeCount && size > mode)) {
+      mode = size
+      modeCount = count
+    }
+  }
+  const fontsize = dm ? dm.fontsize : 1
+  // B 站默认开启随屏幕缩放；读不到配置时按默认 true 处理，避免误推成 false
+  const sync = dm ? dm.sync : true
+  const player = document.querySelector<HTMLElement>('.bpx-player-container')
+  const screen = player?.getAttribute('data-screen') || 'normal'
+  const embedMini = isEmbedMode() && screen === 'mini'
+  // 正在正常播放的预期字号（随屏幕缩放看基线，关闭时按字号% × 25）
+  let target = fontsize * DM_BASE
+  if (sync) {
+    // 非嵌入模式的小窗态（mini）本身就用 16px，不干预
+    if (!isEmbedMode() && screen === 'mini') return
+    const playerH = player ? Math.round(player.getBoundingClientRect().height) : 0
+    if (playerH < 100) return
+    // 只有用户改了设置、切换了宽屏/网页全屏/全屏，或播放器高度大幅变化（> 80px）才刷新基线；
+    // 展开评论回复导致出现滚动条只会让高度微调 ~10px，绝不覆盖基线
+    const majorHeightChange = dmBaseline ? Math.abs(dmBaseline.playerH - playerH) > 80 : true
+    const screenChanged = dmBaseline ? (!embedMini && dmBaseline.screen !== screen && dmBaseline.screen !== 'mini') : true
+    if (!dmBaseline || dmBaseline.sync !== sync || dmBaseline.fontsize !== fontsize || majorHeightChange || screenChanged) {
+      dmBaseline = { sync, fontsize, playerH, screen, mode }
+      return
+    }
+    if (mode > dmBaseline.mode) {
+      dmBaseline.mode = mode
+      return
+    }
+    target = dmBaseline.mode
+    if (!(mode < target * DM_TOLERANCE)) return
+  }
+  else {
+    dmBaseline = null
+    // 关掉随屏幕缩放时，正常渲染值就是 `字号% × 25`；差一成以上只可能是引擎那项丢了
+    if (!(mode < target * DM_TOLERANCE)) return
+  }
+  // 嵌入模式滚到评论区时 B 站会切 data-screen="mini"（CSS 仍保持全尺寸，但引擎 isMini 会硬编码 16px，
+  // setDanmakuSetting 改不动它）：在绘制前用微任务观察器直接按目标比例拉回，避免先小后大
+  if (embedMini && mode > 0) {
+    dmMiniTarget = target
+    ensureDmMiniObserver()
+    const ratio = target / mode
+    for (const el of items) {
+      const fs = Number.parseFloat(el.style.getPropertyValue('--fontSize'))
+      if (fs > 0 && Math.abs(fs - mode) <= 1.5)
+        el.style.setProperty('--fontSize', `${Math.round(fs * ratio * 100) / 100}px`)
+    }
+    return
+  }
+  stopDmMiniObserver()
+  // 冷却：屏上那批小字还在时众数一直是坏的，推一次就够了，别每轮都推
+  const now = performance.now()
+  if (now - dmHealPushedAt < DM_HEAL_COOLDOWN) return
+  dmHealPushedAt = now
+  document.documentElement.setAttribute('data-blie-dm-font', `${fontsize},${sync ? 1 : 0}`)
+  document.dispatchEvent(new Event('blie-elite:dm-font'))
+}
+
+/**
+ * 常驻守夜：播放器挂上之后一直盯着弹幕字号，直到离开播放页。
+ *
+ * 为什么不再用「60 秒窗口 + 看到正常就收工」（v004/v005 那版）：
+ * 引擎被重建的时机不在我们手里 —— 打开图片查看器锁滚动、播放器重排、进出小窗态
+ * 都会让它重新读一次设置，而窗口早过了、或者那一眼正好是正常的，补刀就再也不来。
+ * 用户报的「打开图片后弹幕变小」就是窗口收工之后又坏的那一次。
+ *
+ * 成本：1s 一次 `querySelectorAll`（屏上没有弹幕时立刻返回），有弹幕时读几百个行内
+ * 变量，实测不到 1ms。比再猜一个触发源去挂钩子便宜，也不会漏。
+ */
+function startDanmakuFontHeal() {
+  if (dmHealTimer) return
+  const tick = () => {
+    dmHealTimer = 0
+    if (!betaOn()) return
+    // 后台标签页的定时器本来就被节流成 1 分钟一次，回到前台下一轮会补上
+    if (document.visibilityState !== 'hidden')
+      healDanmakuFont()
+    dmHealTimer = window.setTimeout(tick, DM_HEAL_STEP)
+  }
+  dmHealTimer = window.setTimeout(tick, DM_HEAL_STEP)
+}
+
+/**
+ * 立刻核一次字号，再补一次 —— 给「打开 / 关闭图片查看器」这类会重排播放器的动作。
+ *
+ * 两步：现在这一下（布局已经改了的场合立刻生效）+ 400ms 后那一下（引擎重排要一两帧
+ * 才反映到弹幕元素上）。守夜本身是常驻的，这里只是把等待时间压掉。
+ * 非播放页（root 类不在）直接返回，零成本。
+ */
+export function rearmDanmakuHeal() {
+  if (!document.documentElement.classList.contains(ROOT)) return
+  // 开合看图器等重排动作后允许立刻补刀，不被上一次的冷却挡住
+  dmHealPushedAt = 0
+  if (!dmHealTimer)
+    startDanmakuFontHeal()
+  healDanmakuFont()
+  if (dmHealKick)
+    clearTimeout(dmHealKick)
+  dmHealKick = window.setTimeout(() => {
+    dmHealKick = 0
+    if (betaOn())
+      healDanmakuFont()
+  }, 400)
+}
+
+function ensureDmMiniObserver() {
+  if (dmMiniObserver) return
+  const wrap = document.querySelector('.bili-danmaku-x-container, .bpx-player-dm-wrap')
+  if (!wrap) return
+  dmMiniObserver = new MutationObserver((records) => {
+    if (!dmMiniTarget) return
+    for (const rec of records) {
+      for (const node of rec.addedNodes) {
+        if (!(node instanceof HTMLElement)) continue
+        const el = node.classList.contains('bili-danmaku-x-dm') ? node : node.querySelector<HTMLElement>(DM_ITEM_SELECTOR)
+        if (!el) continue
+        const fs = Number.parseFloat(el.style.getPropertyValue('--fontSize'))
+        if (fs > 0 && fs < dmMiniTarget * DM_TOLERANCE)
+          el.style.setProperty('--fontSize', `${Math.round(dmMiniTarget * 100) / 100}px`)
+      }
+    }
+  })
+  dmMiniObserver.observe(wrap, { childList: true, subtree: true })
+}
+
+function stopDmMiniObserver() {
+  if (dmMiniObserver) {
+    dmMiniObserver.disconnect()
+    dmMiniObserver = null
+  }
+  dmMiniTarget = 0
+}
+
+function stopDanmakuFontHeal() {
+  if (dmHealTimer) {
+    clearTimeout(dmHealTimer)
+    dmHealTimer = 0
+  }
+  if (dmHealKick) {
+    clearTimeout(dmHealKick)
+    dmHealKick = 0
+  }
+  dmHealPushedAt = 0
+  dmBaseline = null
+  stopDmMiniObserver()
 }
 
 /**
@@ -1752,6 +2032,8 @@ function scheduleMove() {
     moveArmed = false
     moveTimer = 0
     ensureSendingBar()
+    // 播放器挂上了才有弹幕层，字号补刀从这一刻开始盯（见 startDanmakuFontHeal）
+    startDanmakuFontHeal()
   }
 
   moveTimer = window.setTimeout(tick, 80)
@@ -1813,8 +2095,8 @@ function restoreUpPanel() {
  */
 function bindObservers() {
   const mirror = document.getElementById(MIRROR_ID)
-  const left = document.querySelector<HTMLElement>('.left-container')
-  const rail = document.querySelector<HTMLElement>('.right-container-inner')
+  const left = document.querySelector<HTMLElement>(SHELL_LEFT)
+  const rail = document.querySelector<HTMLElement>(SHELL_RAIL)
   // 先查再拆：这几个节点是陆续到齐的，pumpEarly 会反复叫这里，没到齐就原样返回，
   // 别把已经绑好的观察器拆了重来
   if (!mirror || !left || !rail) return
@@ -1884,7 +2166,7 @@ function bindObservers() {
 function bindLateTargets() {
   if (!observer) return
   if (!boundReport) {
-    const report = document.getElementById('viewbox_report')
+    const report = document.querySelector<HTMLElement>(SHELL_REPORT)
     if (report) {
       observer.observe(report, { childList: true, subtree: true })
       boundReport = true
@@ -1899,7 +2181,7 @@ function bindLateTargets() {
   }
   // 简介是后到的（换 P 会整块换内容），收起 / 展开的判定得跟着重算。
   // 节点换了才重新 observe —— 旧节点已经被 Vue 扔掉，观察器跟着失效
-  const desc = document.getElementById(DESC_ID)
+  const desc = document.querySelector<HTMLElement>(SHELL_DESC)
   if (desc && desc !== descTarget) {
     descTarget = desc
     observer.observe(desc, { childList: true, subtree: true, characterData: true })
@@ -2013,7 +2295,7 @@ function watchViewport() {
   if (viewportObserver || typeof ResizeObserver === 'undefined')
     return
   viewportObserver = new ResizeObserver(() => {
-    if (document.documentElement.clientWidth === lastVw)
+    if (effectiveViewportWidth(document.documentElement) === lastVw)
       return
     measure()
   })
@@ -2059,7 +2341,7 @@ function handleScreenChange(screen: PlayerScreen) {
   if (!betaOn())
     return
   if (!immersive) {
-    if (document.documentElement.clientWidth !== lastVw) measure()
+    if (effectiveViewportWidth(document.documentElement) !== lastVw) measure()
     else layoutUp()
   }
   // 进出全屏时 B 站会把发送栏搬来搬去、控制栏还会整块重建 —— 每次都要重新接管一遍
@@ -2259,7 +2541,7 @@ function stopEmbedAudio() {
   audioGuardObserver?.disconnect()
   audioGuardObserver = null
   for (const timer of audioGuardTimers)
-    window.clearTimeout(timer)
+    window.clearInterval(timer)
   audioGuardTimers = []
 }
 
@@ -2484,6 +2766,7 @@ function stop() {
     clearTimeout(settleTimer)
     settleTimer = 0
   }
+  stopDanmakuFontHeal()
   earlyTries = 0
   moveArmed = false
   moveDeadline = 0
@@ -2511,10 +2794,16 @@ function stop() {
  *
  * 1.2.1 v006 起导出：`commentPreload.ts`（评论预加载）也要同一份判定 —— 它搬的
  * `#commentapp` 只在这类页面存在，判定必须一模一样，不然会去动番剧页。
+ *
+ * 1.2.6 v013：**播放列表页 `/list/…` 也算**。顶栏收藏浮层的「播放全部」跳到
+ * `www.bilibili.com/list/ml<收藏夹 id>?oid=…&bvid=…`，那是一个带播放器的真播放页
+ * （外壳类名换成 `.playlist-container--left/--right`，见 SHELL_LEFT 的注释），
+ * 以前只认 `/video/`，于是它一直是 B 站原版那套「居中 + 大留白」。
  */
 export function isVideoPage() {
   if (location.hostname !== 'www.bilibili.com') return false
-  return location.pathname.startsWith('/video/')
+  const path = location.pathname
+  return path.startsWith('/video/') || path.startsWith('/list/')
 }
 
 /**
@@ -2531,8 +2820,9 @@ export function setupVideoBeta(force = false): () => void {
   else ensureStyle()
 
   const off = onConfigChange((key) => {
-    // 半顶栏的三个依赖项任意一个变了，都要重切类 + 重新量（见 ROOT_HALF 的注释）
-    if (key === 'videoHalfTopbar' || key === 'customTopbar') {
+    // 半顶栏的三个前提：顶栏优化 / 播放页优化 / 半顶栏开关。配置快照是异步到的，
+    // start() 第一次跑时 videoHalfTopbar 还是默认值 false，这里必须接住它变化后的重算
+    if (key === 'customTopbar' || key === 'videoHalfTopbar') {
       applyHalfTopbar()
       return
     }

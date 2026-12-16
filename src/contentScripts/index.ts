@@ -2,12 +2,15 @@ import { bootstrapConfig } from './config'
 import { setupAdBlock } from './modules/adBlock'
 import { setupCardWholeClick } from './modules/cardWholeClick'
 import { setupCommentPreload } from './modules/commentPreload'
+import { setupCommentTheme } from './modules/commentTheme'
 import { injectDesignTokens } from './modules/designTokens'
+import { setupDynamicOptimize } from './modules/dynamicOptimize'
 import { setupDynamicOverlay } from './modules/dynamicOverlay'
 import { setupFloatingButtons } from './modules/floatingButtons'
+import { setupFollowBurst } from './modules/followBurst'
 import { bootstrapGlassConfig } from './modules/glassConfig'
 import { bootstrapHomeCardConfig } from './modules/homeCardConfig'
-import { bootstrapHomePanelConfig } from './modules/homePanelConfig'
+import { setupHomeUi } from './modules/homeUi'
 import { setupHoverPrefetch } from './modules/hoverPrefetch'
 import { setupImageGlass } from './modules/imageGlass'
 import { setupImageViewer } from './modules/imageViewer'
@@ -16,7 +19,10 @@ import { setupSelfViewer } from './modules/imageViewerSelf'
 import { setupImageStyle } from './modules/imageStyle'
 import { setupImageTools } from './modules/imageTools'
 import { setupLabFeatures } from './modules/labFeatures'
-import { bootstrapPanelConfig } from './modules/panelConfig'
+import { bootstrapM3Theme } from './modules/m3ThemeEngine'
+import { setupM3HostTheme } from './modules/m3HostTheme'
+import { setupMessageCenter } from './modules/messageCenter'
+import { setupOpusDetailM3 } from './modules/opusDetailM3'
 import { bootstrapPanelHotkeyConfig } from './modules/panelHotkeyConfig'
 import { bootstrapPanelScaleConfig } from './modules/panelScaleConfig'
 import { bootstrapPreloadConfig } from './modules/preloadConfig'
@@ -32,51 +38,107 @@ import { startStorageSync } from './storage'
 
 import { bootstrapRailCardConfig } from './modules/railCardConfig'
 import { bootstrapSearchCardConfig } from './modules/searchCardConfig'
-import { bootstrapSearchConfig } from './modules/searchConfig'
 import { setupSearchPanelOpt } from './modules/searchPanelOpt'
 import { setupSearchTabs } from './modules/searchTabs'
+import { setupSpaceNav } from './modules/spaceNav'
 import { setupSpaceOptimize } from './modules/spaceOptimize'
+import { setupSpaceSideNav } from './modules/spaceSideNav'
 import { setupSelfTopbar } from './modules/selfTopbar'
 import { setupSettingsPanel } from './modules/settingsPanel'
 import { bootstrapTopbarConfig } from './modules/topbarConfig'
 import { setupTopbarOptimize } from './modules/topbarOptimize'
 import { setupVideoBeta } from './modules/videoBeta'
 import { setupVideoFullscreen } from './modules/videoFullscreen'
+import { setupVideoUi } from './modules/videoUi'
 import { bootstrapViewerConfig } from './modules/viewerParams'
 
 /**
- * 这一帧是不是**我们自己**嵌的视频页（动态页「动态悬浮打开beta」里的视频悬浮窗）。
+ * 这一帧是不是**我们自己**嵌进悬浮窗的页面（动态页「动态悬浮打开beta」）。
  *
- * 视频页在 `www.bilibili.com`，动态页在 `t.bilibili.com` —— **跨源**，父页面读不到
- * iframe 的文档，所以「去掉右栏推荐、按我们版本排」只能由 iframe 里的自己来做。
+ * 两种：`www.bilibili.com/video/…`（视频卡，跨源）和 `t.bilibili.com/{id}`（动态详情，同源）。
  * 标记走 URL 上的 `blie_embed=1`：B 站会忽略未知参数，比 `window.name`（可能被页面改写）
  * 和 `document.referrer`（沙箱里可能为空）都可靠。
  */
-function isEmbeddedVideoFrame() {
-  if (window.top === window.self) return false
-  if (location.hostname !== 'www.bilibili.com') return false
-  if (!location.pathname.startsWith('/video/')) return false
-  return new URLSearchParams(location.search).has('blie_embed')
+function embedKind(): 'video' | 'dynamic' | null {
+  if (window.top === window.self) return null
+  if (!new URLSearchParams(location.search).has('blie_embed')) return null
+  if (location.hostname === 'www.bilibili.com' && location.pathname.startsWith('/video/')) return 'video'
+  // 动态详情：t.bilibili.com/{id}；图文动态偶尔给的是 www.bilibili.com/opus/{id}
+  if (location.hostname === 't.bilibili.com' || location.hostname === 'www.bilibili.com') return 'dynamic'
+  return null
 }
 
 const IS_TOP = window.top === window.self
-const IS_EMBED = isEmbeddedVideoFrame()
+const EMBED_KIND = embedKind()
+const IS_EMBED = EMBED_KIND !== null
 
-// 嵌进来的视频页：只做「按我们版本排版 + 藏掉右栏推荐」，其余模块一个都不装 ——
+// 嵌进悬浮窗的那一帧：只装悬浮窗里用得上的，其余模块一个都不装 ——
 // 顶栏、浮钮、设置面板、轮盘出现在 iframe 里既没用又挡内容。
 if (IS_EMBED) {
   injectDesignTokens()
   bootstrapConfig()
+  // 自绘看图器要用这两组参数（缩放步进 / 背景模糊强度），必须在 startStorageSync 之前登记，
+  // 否则悬浮窗里打开图片会按默认值画，跟主页面看到的不是一套
+  bootstrapViewerConfig()
+  bootstrapGlassConfig()
   startStorageSync()
   // force = true：悬浮窗本身就是「要用我们这套播放页」的表达，不再看 videoBeta 开关
-  setupVideoBeta(true)
+  if (EMBED_KIND === 'video')
+    setupVideoBeta(true)
+  // 悬浮窗里的图**一律用自绘那层，而且画在这一帧里**（= 悬浮窗那块），不铺满整个浏览器窗口。
+  // 三条入口都要认：
+  //   · setupSelfViewer —— 自绘那层本身；
+  //   · setupPswpTakeover —— 评论区图片走的是 B 站的 PhotoSwipe，建好就抢过来
+  //     （要读页面世界的 `window.pswp`，由 guard.js §11 代读；guard.js 也进了这一帧）；
+  //   · setupImageViewer —— 动态详情的相册（正文单图 / 多图）走 `albumThumbOf` 那条入口，
+  //     视频页没有相册，不用装。
+  setupSelfViewer()
+  setupPswpTakeover()
+  // 评论区是两层 Shadow DOM，页面 CSS 进不去；悬浮窗里的评论框也要跟着 M3
+  setupCommentTheme()
+  if (EMBED_KIND === 'dynamic') {
+    // 悬浮窗里的 Opus 详情：与顶层详情同一份 M3 样式 / 标签栏指示条
+    setupOpusDetailM3()
+    setupImageViewer()
+  }
 }
 
 // B 站自己的其它 iframe（广告 / 登录框 / 播放器）：一个模块都不装
 if (IS_TOP) {
+  /**
+   * 临时验收探针：地址栏带 `?blie-probe` 时，逐帧记录画布底色 / 顶栏类 / 搜索页类，
+   * 结果写到 `<html data-blie-probe>`（isolated world 里 `window.*` 页面读不到，DOM 可以）。
+   * 只在前 150 帧跑，平时零开销；验收完删掉。
+   */
+  if (new URLSearchParams(location.search).has('blie-probe')) {
+    const log: string[] = []
+    let frames = 0
+    let last = ''
+    const tick = () => {
+      const h = document.documentElement
+      const state = `${getComputedStyle(h).backgroundColor.replace(/\s/g, '')}|${h.classList.contains('bili-elite-tb-on') ? 1 : 0}|${h.classList.contains('bili-elite-search-page') ? 1 : 0}|${h.classList.contains('bili-elite-night') ? 1 : 0}`
+      if (state !== last) {
+        last = state
+        log.push(`${Math.round(performance.now())}=${state}`)
+      }
+      if (++frames < 150) {
+        requestAnimationFrame(tick)
+      }
+      else {
+        h.setAttribute('data-blie-probe', log.join(','))
+      }
+    }
+    requestAnimationFrame(tick)
+  }
+
   // 设计 token（动效三档 / 圆角三档）与「减少动态效果」降级规则最先注入：
   // 后面所有样式表都从这几个变量取值，晚一步就会先按「无过渡」渲染一帧
   injectDesignTokens()
+
+  // Material 3 配色：种子色是常量（Google 蓝），不需要等 storage —— 首帧就是最终配色。
+  // 它算的是 `--md-sys-color-*`（留给将来换肤），同时给 <html> 挂 `data-bili-m3` 当宿主
+  // 样式的闸门（见 m3HostTheme.css）。
+  bootstrapM3Theme()
 
   // 广告卡屏蔽（默认生效、设置面板里没有开关）：规则只是一段 CSS，尽早注入 ——
   // 播放页右栏那条「运营推荐」卡是水合之后才渲染的，样式先就位就不会先闪一下再消失
@@ -94,16 +156,13 @@ if (IS_TOP) {
   bootstrapSearchCardConfig()
   // 播放页右栏推荐卡封面大小：倍率写进 --bili-vb-cover-scale，默认 1 = 原大小
   bootstrapRailCardConfig()
-  bootstrapHomePanelConfig()
   bootstrapTopbarConfig()
-  bootstrapPanelConfig()
   bootstrapPanelScaleConfig()
   // 自绘看图器的两个数值（按钮 / 滚轮缩放步进）：没有开关，只有参数
   bootstrapViewerConfig()
   // 「快速使用设置面板」的呼出键：与开关（bili-elite-settings）分开存
   bootstrapPanelHotkeyConfig()
   bootstrapPreloadConfig()
-  bootstrapSearchConfig()
   // 功能轮盘的配置（呼出按键 + 轮盘项目）存在自己的 key 里，与开关分开加载
   bootstrapWheelConfig()
   // 「页面快捷键」（快速刷新 / 快速回到顶部）各自绑的键，同样单独一份
@@ -128,14 +187,51 @@ if (IS_TOP) {
   // 否则会先看到原版的品牌蓝胶囊再跳一下（只在 space.bilibili.com 生效）
   setupSpaceOptimize()
 
+  // 空间页副导航栏的滑动指示条（方案 C）：样式在 spaceOptimize.css §4，跟着同一个
+  // 「空间页优化」开关走；这里只负责按选中 tab 的位置写指示条（非空间页直接返回）
+  setupSpaceNav()
+
+  // 空间页左侧分类的纵向发光指示条（方案 F）：样式在 spaceOptimize.css §1.2，
+  // 同样跟「空间页优化」开关走；只按选中项的位置写 CSS 变量（非空间页直接返回）
+  setupSpaceSideNav()
+
+  // 空间页 Banner 上「关注」键的关注成功动效（弹跳 + 彩虹扫光 + 彩色粒子），
+  // 与播放页那套是同一份观感。只挂一个 document 的 click 捕获 + 一个 400ms 轮询，
+  // 非空间页直接返回，零开销
+  setupFollowBurst()
+
+  // 动态页优化：纯样式，同样要赶在 B 站渲染之前就位，晚一步会先看到原版再跳一下
+  setupDynamicOptimize()
+
+  // 消息中心页 UI（1.3.0）：message.bilibili.com 的画布 / 卡片 / 控件，同样是纯样式，
+  // 也要赶在 B 站渲染之前就位 —— 否则会先闪一帧原版薄荷绿背景再跳成中性灰。
+  // 只认 hostname（整站生效，不只 #/whisper），原因见 messageCenter.ts 顶部
+  setupMessageCenter()
+
+  // 动态详情页（Opus）M3：www /opus/{id} 与 t/{id} 详情态。动态流那套跳过详情页，
+  // 所以这里单独接一份；顺序排在 setupSelfTopbar 之前，顶栏 syncPageBg 读到的就是新画布色。
+  setupOpusDetailM3()
+
   // 「顶栏优化」：整条顶栏由我们自己画，document_start 就有，不再等 B 站的 header 脚本。
   // 放在 setupTopbarOptimize 之后 —— 它复用 topbar.css 里的频道面板 / 材质 / 夜间样式，
   // 而且要靠顶栏模块先把 <html> 上的根类和 CSS 变量写好
   setupSelfTopbar()
 
+  // 首页 UI：纯样式，要赶在 B 站渲染 feed 之前就位，晚一步会先看到原版再跳一下。
+  // 排在 setupSelfTopbar 之后，才能覆盖 topbar.css 里那批首页 / 卡片规则
+  setupHomeUi()
+
   // 播放页优化（界面优化）：样式与布局变量要赶在播放器渲染出来之前就位，
   // 晚一步会先看到 B 站那套「居中 + 大留白」再跳一下
   setupVideoBeta()
+
+  // 播放页 UI 精修：纯样式覆盖层，必须排在 setupVideoBeta 之后（同优先级靠后注入的赢，
+  // 而且它多挂一个 bili-elite-vb-ui 根类，正好高一级特异性，不用满地 !important）
+  setupVideoUi()
+
+  // B 站宿主页面的 M3 接管（关注键 / 三连 / 发送按钮 / 换一换 / 分页器）。
+  // **必须排在 setupVideoUi() 之后**：两边都写 !important 抢同一批节点，靠源码顺序决胜。
+  setupM3HostTheme()
 
   // 搜索面板优化：根类尽早挂上，避免用户刚聚焦搜索框时看到一帧未改版的默认面板
   setupSearchPanelOpt()
@@ -182,6 +278,8 @@ function initModules() {
 
   // 全屏动画挂在播放器的 pointerdown 上，晚装会漏掉最开始那几次点击
   setupVideoFullscreen()
+  // 评论区（Shadow DOM）的 M3 配色：只挂一个 MutationObserver，等 bili-comments 出现再注入
+  setupCommentTheme()
   // 评论预加载：视频起播之后把评论区「透明地挪进视口」一次，让它自己把第一页取回来
   // （原理与时机见 commentPreload.ts）。只在播放页生效，其它页面 setup 里第一行就返回
   setupCommentPreload()

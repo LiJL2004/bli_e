@@ -1,10 +1,11 @@
 import tokensCss from './designTokens.css?inline'
+import motionCss from './motion.css?inline'
 
 const STYLE_ID = 'bili-elite-design-tokens'
 
 /**
  * 注入设计 token（动效三档 + 两条曲线、圆角三档，定义见 designTokens.css），
- * 以及全站的「减少动态效果」降级规则。
+ * 以及全站的「减少动态效果」降级规则与通用动效层（motion.css）。
  *
  * 必须最先调用：后面所有样式表都从这几个变量取值，晚一步就会先按「无过渡」渲染一帧。
  * 也不能并进别的样式表 —— topbar.css 在个人空间 / 历史 / 直播站整块不注入，
@@ -16,6 +17,7 @@ export function injectDesignTokens() {
   style.id = STYLE_ID
   style.textContent = tokensCss
   ;(document.head || document.documentElement).appendChild(style)
+  ;(document.head || document.documentElement).appendChild(Object.assign(document.createElement('style'), { id: 'bili-elite-motion', textContent: motionCss }))
 }
 
 /**

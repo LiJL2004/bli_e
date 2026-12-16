@@ -145,8 +145,8 @@
   padding: 0 10%;
   box-sizing: border-box;
   text-align: center;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.85) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, var(--gm3-surface-lowest) 0%, var(--gm3-surface-low) 100%);
+  border: 1px solid var(--gm3-outline-variant);
   /* 阴影要「往下落」，不能「往外扩」：34px 的模糊 + 0.18 的浓度会在中心圆周围
      糊出一圈灰环，看着像个灰甜甜圈。改成小偏移、低浓度，只留一点点浮起来的感觉。 */
   box-shadow:
@@ -170,7 +170,7 @@
   font-weight: 600;
   line-height: 23px;
   letter-spacing: 0.2px;
-  color: #1c1c1e;
+  color: var(--gm3-on-surface);
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -178,14 +178,14 @@
   transition: color 180ms var(--bili-ease, ease);
 }
 .hub-name.is-idle {
-  color: #5b5b63;
+  color: var(--gm3-on-surface-variant);
   font-weight: 500;
   font-size: 15px;
 }
 .hub-desc {
   font-size: 11.5px;
   line-height: 15px;
-  color: #74747c;
+  color: var(--gm3-on-surface-muted);
   max-width: 100%;
   /* 允许折两行：长提示在 184px 的圆里一行放不下，截断反而看不懂 */
   display: -webkit-box;
@@ -239,9 +239,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(20, 22, 30, 0.06);
-  color: #0A6CFF;
+  background: var(--gm3-surface-lowest);
+  border: 1px solid var(--gm3-outline-variant);
+  color: var(--gm3-primary);
+  /* 涟漪落在圆里：宿主裁切 + 独立层叠上下文，波纹在底色之上、图标之下 */
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
   box-shadow:
     0 4px 14px rgba(20, 22, 30, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -259,7 +263,7 @@
   font-weight: 600;
   line-height: 15px;
   letter-spacing: 0.1px;
-  color: #22232a;
+  color: var(--gm3-on-surface);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -275,29 +279,29 @@
 /* 选中：整颗图标变成品牌蓝实心、微微上浮，名字一起转成蓝色。
    外面再加一圈淡蓝光晕 —— 蓝色图标落在蓝色花瓣上时，靠这圈光把边界撑开。 */
 .chip.is-on .chip-icon {
-  background: linear-gradient(135deg, #4C9BFF 0%, #0A6CFF 100%);
+  background: var(--gm3-primary);
   border-color: transparent;
-  color: #FFFFFF;
+  color: var(--gm3-on-primary);
   transform: translateY(-2px) scale(1.06);
   box-shadow:
-    0 10px 24px rgba(10, 108, 255, 0.4),
-    0 0 0 4px rgba(10, 108, 255, 0.14),
+    0 10px 24px var(--gm3-primary-glow),
+    0 0 0 4px var(--gm3-primary-state-hover),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 /* 选中时名字**不能跟着变蓝**：名字落在花瓣渐隐的那一段上，那里蓝色已经很淡，
    蓝字压在淡蓝上等于没有对比度。用深靛蓝 —— 既和未选中的墨色区分得开，
    又在淡蓝、白、深色三种底上都读得清。 */
-.chip.is-on .chip-label { color: #10336e; }
+.chip.is-on .chip-label { color: var(--gm3-primary); }
 
 /* 空槽：虚线占位圈，不写名字 —— 方向还在、只是没装东西 */
 .chip.is-empty .chip-icon {
   background: rgba(255, 255, 255, 0.32);
-  border: 1px dashed rgba(20, 22, 30, 0.26);
+  border: 1px dashed var(--gm3-outline-variant);
   box-shadow: none;
 }
 
 /* ===== 夜间模式（「个性设置 → 夜间模式」打开时，由 quickWheel.ts 切 .is-night） =====
-   配色与 night.css / panel.css §21 对齐：底 #16171a、卡片 #202226、强调 #6fb0ff */
+   配色由 `html.bili-elite-night` 上的 `--gm3-*` 提供（卡片 #1E1F22、强调 #A8C7FA） */
 .stage.is-night .scrim { background: rgba(0, 0, 0, calc(var(--bili-wheel-dim, 0.16) * 1.6)); }
 .stage.is-night .hub {
   background: linear-gradient(180deg, rgba(40, 42, 47, 0.95) 0%, rgba(28, 30, 34, 0.92) 100%);
@@ -307,24 +311,24 @@
     0 14px 34px rgba(0, 0, 0, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-.stage.is-night .hub-name { color: #e6e8ec; }
+.stage.is-night .hub-name { color: var(--gm3-on-surface); }
 .stage.is-night .hub-name.is-idle,
 .stage.is-night .hub-desc { color: rgba(255, 255, 255, 0.5); }
 .stage.is-night .chip-icon {
-  background: #202226;
+  background: var(--gm3-surface-container);
   border-color: rgba(255, 255, 255, 0.1);
-  color: #6fb0ff;
+  color: var(--gm3-primary);
   box-shadow:
     0 4px 14px rgba(0, 0, 0, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .stage.is-night .chip.is-on .chip-icon {
-  background: linear-gradient(135deg, #8cc4ff 0%, #6fb0ff 100%);
+  background: var(--gm3-primary);
   border-color: transparent;
-  color: #0b1220;
+  color: var(--gm3-on-primary);
   box-shadow:
-    0 10px 24px rgba(111, 176, 255, 0.34),
-    0 0 0 4px rgba(111, 176, 255, 0.14);
+    0 10px 24px var(--gm3-primary-glow),
+    0 0 0 4px var(--gm3-primary-state-hover);
 }
 .stage.is-night .chip.is-empty .chip-icon {
   background: rgba(255, 255, 255, 0.04);
@@ -337,7 +341,7 @@
     0 1px 2px rgba(0, 0, 0, 0.5);
 }
 /* 夜间选中的名字同理：浅蓝压在深蓝上不如近白 */
-.stage.is-night .chip.is-on .chip-label { color: #dbeaff; }
+.stage.is-night .chip.is-on .chip-label { color: var(--gm3-on-primary-container); }
 
 /* 尊重系统的「减少动态效果」：只留淡入淡出，去掉缩放、位移与逐个弹出。
    这段必须写在这里 —— 页面级的 designTokens.css 进不了 Shadow DOM */

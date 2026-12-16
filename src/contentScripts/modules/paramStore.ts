@@ -1,9 +1,9 @@
 /**
  * 通用「数值参数」存储。
  *
- * 毛玻璃、顶栏材质、设置面板材质原本各自维护一份几乎相同的
+ * 毛玻璃、顶栏材质等原本各自维护一份几乎相同的
  * bootstrap / clamp / notify / persist 样板。这里收敛成一个工厂，
- * 三处参数（glass / topbar / panel）共用同一套读写与同步逻辑。
+ * 各处参数共用同一套读写与同步逻辑。
  *
  * 存储：chrome.storage.sync（无 chrome 时回落 localStorage），
  * 监听 onChanged 实现跨标签页 / 跨页面同步。
@@ -43,6 +43,18 @@ export interface NumberParamStore<K extends string> {
   apply: (raw: unknown) => void
   onChange: (cb: () => void) => () => void
   bootstrap: () => void
+}
+
+/**
+ * 把任意连续滑块位置按步进吸附到对应的离散数值，并限制在 [min, max] 范围内。
+ * 每个数值 v 对应连续区间 [v - step/2, v + step/2)（端点收拢到 min / max）。
+ */
+export function snapParamValue(
+  def: Pick<NumberParamDef<string>, 'min' | 'max' | 'step'>,
+  value: number,
+): number {
+  const stepped = Math.round(value / def.step) * def.step
+  return Math.min(def.max, Math.max(def.min, Number(stepped.toFixed(6))))
 }
 
 export function createNumberParamStore<K extends string>(
@@ -104,7 +116,7 @@ export function createNumberParamStore<K extends string>(
     const def = defs.find(d => d.key === key)
     if (!def)
       return
-    const v = clamp(def, Math.round(value / def.step) * def.step)
+    const v = snapParamValue(def, value)
     if (params[key] === v)
       return
     params[key] = v

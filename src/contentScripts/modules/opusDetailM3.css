@@ -1,0 +1,320 @@
+/* 动态详情页（Opus）Material 3 适配。
+   只在 html.bili-elite-opus-m3 下生效；顶层 www / t 详情与悬浮窗 iframe 共用这一份。
+   颜色全部走 designTokens.css 的 --gm3-*，夜间由 html.bili-elite-night 一起翻。
+   注意：**作者昵称色**与**评论区主体控件**（最热 / 最新、输入框、发送键、评论列表）保持原样，
+   这里只处理画布 / 主卡片 / 配图 / 话题胶囊 / 右侧工具栏 / 评论标签栏。 */
+
+html.bili-elite-opus-m3 {
+  /* 这个仓库里的「卡片 / 抬起层」是 --gm3-surface-lowest（浅色白、夜间 #0E0E0F）。
+     参考稿写的 --gm3-surface-card 在 designTokens.css 里并不存在（令牌只在那一处定义）。 */
+  --blie-opus-card: var(--gm3-surface-lowest);
+  --blie-opus-shadow:
+    0 1px 2px rgba(60, 64, 67, 0.1),
+    0 2px 12px rgba(60, 64, 67, 0.08);
+  --blie-opus-shadow-float:
+    0 2px 6px 2px rgba(60, 64, 67, 0.1),
+    0 1px 2px rgba(60, 64, 67, 0.06);
+  --blie-opus-shadow-toolbar: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+html.bili-elite-opus-m3.bili-elite-night {
+  --blie-opus-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --blie-opus-shadow-float: 0 4px 10px rgba(0, 0, 0, 0.48);
+  --blie-opus-shadow-toolbar: 0 4px 16px rgba(0, 0, 0, 0.46);
+}
+
+/* ===== 1. 画布：去掉会员插画 / 薄荷绿底，统一成 --gm3-surface =====
+   www 与 t 详情都是 `#app > .bgc / .bg` 两层 fixed 图层；只清 `.bgc` 会留下海浪图，
+   只清 `.bg` 又会留下薄荷绿底，所以两个一起清。 */
+html.bili-elite-opus-m3,
+html.bili-elite-opus-m3 body,
+html.bili-elite-opus-m3 #app {
+  background-color: var(--gm3-surface) !important;
+  background-image: none !important;
+}
+
+html.bili-elite-opus-m3 .bgc,
+html.bili-elite-opus-m3 .bg {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* 自绘顶栏下面那 64px 占位区取的是 --bili-tb-bg：首帧就对齐画布，别等 syncPageBg。
+   夜间不写，交给 night.css 那份深色令牌。 */
+html.bili-elite-tb-on.bili-elite-opus-m3:not(.bili-elite-night) {
+  --bili-tb-bg: var(--gm3-surface);
+}
+
+/* ===== 2. 主卡片 =====
+   www：`.opus-detail`（708 宽）包着 `.bili-opus-view`；
+   t 详情 / 悬浮窗：`#app .content > .card`（632 宽）。
+   `.opus-detail__card` 是主站那套模板里的内层白卡（参考稿就有，v058 漏了）——
+   只给外层 `.opus-detail` 圆角的话，内层白底仍是 B 站原版 6px，看上去就是「小圆角」。
+   选择器不再写死严格子代 `>`（v062）：详情模板有的在 `.content` 和 `.card` 之间多包一层，
+   `#app .content > .card` 会整条失配。现在后代匹配 + `:has()` 双保险。
+   悬浮窗两栏布局时 `.card` 由 dynamicOverlay.css 主动放平成透明容器，这里用
+   `:not(.bili-elite-dyn-split)` 让那套规则继续生效，别把圆角 / 阴影塞回分栏里。 */
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .opus-detail,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .opus-detail__card,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .bili-opus-view,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) #app .content .card,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .card:has(> .bili-dyn-item),
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .card:has(> .dyn-tabs),
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .card:has(> .opus-tabs) {
+  background-color: var(--blie-opus-card) !important;
+  border-radius: 24px !important;
+}
+
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .opus-detail,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .opus-detail__card,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) #app .content .card,
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .card:has(> .bili-dyn-item),
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .card:has(> .dyn-tabs),
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) .card:has(> .opus-tabs) {
+  box-shadow: var(--blie-opus-shadow) !important;
+}
+
+/* **卡片内层是动态流那套 `.bili-dyn-item`：白底 + `border-radius: 6px`**（实测
+   `background-color: rgb(255,255,255)`、`border-radius: 6px`、`overflow: visible`）。
+   它铺在 24px 的 `.card` 上，四个角就把卡片的圆角重新盖成 6px —— 这就是「卡片明明 24px、
+   看起来还是小圆角」的真正原因（v062 实测：`.card` 的 `border-radius` 是 `24px`，
+   但 `.bili-dyn-item` 是 `6px` 白底盖在上面）。
+   为什么不用 `overflow: hidden` 裁切：点赞特效 `.bili-dyn-item__action__svga` 是向上飞出卡片的
+   （`top: -147px`，v051 专门调过位置），裁切会把特效切掉一半。所以改成让内层自己跟随顶部圆角。 */
+html.bili-elite-opus-m3:not(.bili-elite-dyn-split) #app .content .card > .bili-dyn-item {
+  border-radius: 24px 24px 0 0 !important;
+}
+
+/* ===== 3. 正文配图 / 相册：16px 圆角 + 裁切 =====
+   `.opus-module-top__album` 是 www 顶部相册；`.dyn-card-opus__pics` / `.bili-album*`
+   是 t 详情和悬浮窗里那套。图片本身也补圆角，防止某些懒加载节点没有容器裁切。 */
+html.bili-elite-opus-m3 .opus-module-top__album,
+html.bili-elite-opus-m3 .opus-module-top__album__cover,
+html.bili-elite-opus-m3 .dyn-card-opus__pics,
+html.bili-elite-opus-m3 .bili-album,
+html.bili-elite-opus-m3 .bili-album__preview,
+html.bili-elite-opus-m3 .bili-album__preview__picture {
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+
+html.bili-elite-opus-m3 .opus-module-content img,
+html.bili-elite-opus-m3 .opus-para-pic img,
+html.bili-elite-opus-m3 .bili-album__preview__picture__img,
+html.bili-elite-opus-m3 .bili-album__preview__picture img {
+  border-radius: 16px;
+}
+
+/* ===== 4. 话题标签：M3 Tonal 胶囊 =====
+   www 文末 / 文中的 `#话题#`：`a.opus-text-rich-hl.topic > span`，文末模块是
+   `.opus-module-topic > .bili-topic > .bili-topic__text`（实测类名）。
+   B 站把颜色写在 `var(--Lb7)` 且 hover 是 `!important`，这里统一抬到相同优先级之上。 */
+html.bili-elite-opus-m3 .opus-module-topic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.bili-elite-opus-m3 .opus-module-topic .bili-topic,
+html.bili-elite-opus-m3 a.opus-text-rich-hl.topic,
+html.bili-elite-opus-m3 a.opus-text-rich-hl[href*="topic"],
+html.bili-elite-opus-m3 a[href*="keyword=%23"],
+html.bili-elite-opus-m3 a[href*="keyword=#"] {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 4px 12px !important;
+  border: 0 !important;
+  border-radius: 9999px !important;
+  background-color: var(--gm3-surface) !important;
+  color: var(--gm3-on-surface-variant) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 20px !important;
+  text-decoration: none !important;
+  vertical-align: middle;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+html.bili-elite-opus-m3 .opus-module-topic .bili-topic:hover,
+html.bili-elite-opus-m3 a.opus-text-rich-hl.topic:hover,
+html.bili-elite-opus-m3 a.opus-text-rich-hl[href*="topic"]:hover,
+html.bili-elite-opus-m3 a[href*="keyword=%23"]:hover,
+html.bili-elite-opus-m3 a[href*="keyword=#"]:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+html.bili-elite-opus-m3 .opus-module-topic .bili-topic__text,
+html.bili-elite-opus-m3 a.opus-text-rich-hl.topic > span,
+html.bili-elite-opus-m3 a[href*="keyword=%23"] > span,
+html.bili-elite-opus-m3 a[href*="keyword=#"] > span {
+  color: inherit !important;
+}
+
+/* ===== 5. 右侧悬浮工具栏：全圆角胶囊 + Tonal 激活态 =====
+   真实结构：`.right-sidebar-wrap > .side-toolbar > .side-toolbar__box`
+   > `.side-toolbar__action.like / .forward / .comment / .collection`。
+   注意 B 站把图标色单独写在 `svg` 上（`color: var(--graph_icon)`），只改父级不够，
+   下面统一用 `color: inherit !important` 把图标接回操作项。 */
+html.bili-elite-opus-m3 .side-toolbar__box {
+  background-color: var(--blie-opus-card) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  border-radius: 9999px !important;
+  padding: 8px 6px !important;
+  box-shadow: var(--blie-opus-shadow-toolbar) !important;
+}
+
+/* 主站那套模板的工具栏没有 `.side-toolbar__box` 这层，操作项直接挂在 `.side-toolbar` 下
+   （只给 `__box` 写外壳的话，那种页面就是 B 站原版的 6px 小圆角白条）。
+   `:not(:has(...))` 保证有 `__box` 的模板不会叠第二层描边。 */
+html.bili-elite-opus-m3 .side-toolbar:not(:has(.side-toolbar__box)) {
+  background-color: var(--blie-opus-card) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  border-radius: 9999px !important;
+  padding: 8px 6px !important;
+  box-shadow: var(--blie-opus-shadow-toolbar) !important;
+}
+
+html.bili-elite-opus-m3 .side-toolbar__action {
+  border-radius: 9999px !important;
+  color: var(--gm3-on-surface-variant) !important;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+html.bili-elite-opus-m3 .side-toolbar__action + .side-toolbar__action {
+  margin-top: 4px !important;
+}
+
+html.bili-elite-opus-m3 .side-toolbar__action:not(.is-disabled):hover {
+  background-color: var(--gm3-state-hover) !important;
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-opus-m3 .side-toolbar__action.is-active,
+html.bili-elite-opus-m3 .side-toolbar__action.active {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+}
+
+html.bili-elite-opus-m3 .side-toolbar__action svg,
+html.bili-elite-opus-m3 .side-toolbar__action:hover svg,
+html.bili-elite-opus-m3 .side-toolbar__action.is-active svg,
+html.bili-elite-opus-m3 .side-toolbar__action.active svg,
+html.bili-elite-opus-m3 .side-toolbar__action__text {
+  color: inherit !important;
+}
+
+/* ===== 6. 评论区「评论 / 赞与转发」标签栏 =====
+   只动标签栏；排序条 / 输入框 / 发送键 / 评论列表保持 B 站原样。
+   结构：`.bili-tabs(.opus-tabs / .dyn-tabs) > .bili-tabs__header`
+   > .bili-tabs__nav > .bili-tabs__nav__items > 原生 active-bar + item × 2。
+   数字由 opusDetailM3.ts 拆成 `.blie-opus-tab-count`，滑动条由它量 offsetLeft / offsetWidth。 */
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__header {
+  padding: 0 16px !important;
+  background-color: var(--blie-opus-card) !important;
+  border-bottom: 1px solid var(--gm3-outline-variant) !important;
+}
+
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav {
+  height: 48px;
+}
+
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__items {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  height: 100%;
+}
+
+/* 旧控件：B 站原生 2px 滑动条，换成 3px 新指示条后留着只会叠成一根粗条 */
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__active-bar {
+  display: none !important;
+}
+
+/* 标签项 = 涟漪宿主（相对定位 + 裁切 + 独立层叠上下文） */
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
+  border: 0;
+  background: none;
+  color: var(--gm3-on-surface-variant) !important;
+  font-size: 14px !important;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: var(--gm3-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s ease;
+}
+
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__item:hover {
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__item.is-active,
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__item.active {
+  color: var(--gm3-primary) !important;
+  font-weight: 600;
+}
+
+/* 数字徽章：右侧圆角小药丸，与搜索页同一套尺寸 */
+html.bili-elite-opus-m3 .blie-opus-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background-color: var(--gm3-surface-container-high);
+  color: var(--gm3-on-surface-variant) !important;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__item.is-active .blie-opus-tab-count,
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__item.active .blie-opus-tab-count {
+  background-color: var(--gm3-primary-container);
+  color: var(--gm3-primary) !important;
+}
+
+/* 滑动指示条：width / translateX 由 opusDetailM3.ts 写；首帧 .is-init 不走过渡。
+   曲线照用户要求：0.48s cubic-bezier(0.22, 1, 0.36, 1)，无回弹过冲。 */
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__items > .blie-opus-tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--gm3-primary);
+  pointer-events: none;
+  z-index: 2;
+  transition:
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-opus-m3 :is(.opus-tabs, .dyn-tabs) .bili-tabs__nav__items > .blie-opus-tab-indicator.is-init {
+  transition: none;
+}

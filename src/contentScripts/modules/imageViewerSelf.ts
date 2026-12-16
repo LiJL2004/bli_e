@@ -27,6 +27,7 @@ import { prefersReducedMotion } from './designTokens'
 import { getGlassParams } from './glassConfig'
 import { installRipple } from './ripple'
 import { getViewerParams } from './viewerParams'
+import { rearmDanmakuHeal } from './videoBeta'
 import css from './imageViewerSelf.css?inline'
 
 const STYLE_ID = 'bili-elite-iv-style'
@@ -155,6 +156,8 @@ let token = 0
 let flipPending = false
 /** 页面滚动是否被我们锁住 */
 let scrollLocked = false
+/** 锁之前 `<html>` 的行内 overflow（见 lockScroll：要原样还回去） */
+let savedOverflow = ''
 /**
  * 本次打开里**已经真的上屏**的清晰度档位：0 = 裁剪缩略图，1 = 等比缩略图，2 = 原图。
  *
@@ -234,7 +237,10 @@ function injectStyle() {
   const style = document.createElement('style')
   style.id = STYLE_ID
   style.textContent = css
-  document.head.appendChild(style)
+  // **`<head>` 可能还不存在**：悬浮窗（`blie_embed` 那一帧）在 `document_start` 就装这一层，
+  // 那时 `document.head` 还是 null，直接 appendChild 会抛 —— 后面那条 `setupPswpTakeover()`
+  // 就再也轮不到，表现是「悬浮窗里看图器一点没变」（1.2.6 v006 用户报的）。
+  ;(document.head || document.documentElement).appendChild(style)
 }
 
 /* ===== DOM ===== */
@@ -390,6 +396,7 @@ function releaseImage() {
   // 档位标记也清掉：关掉之后还挂着 `L2` 会误导排查（`data-iv-*` 是给人看的）
   delete u.root.dataset.ivLevel
   delete u.root.dataset.ivNat
+  items = []
 }
 
 /* ===== 打开 / 关闭 / 切图 ===== */
@@ -402,6 +409,18 @@ function containRect(nw: number, nh: number) {
   const w = nw * s
   const h = nh * s
   return { x: (vw - w) / 2, y: (vh - h) / 2, w, h }
+}
+
+/**
+ * 缩略图此刻在页面上的位置（FLIP 的起点 / 终点）。
+ *
+ * 优先现量 `item.el`：打开期间页面可能滚动 / 重排，点击那一刻的快照会过期。
+ */
+function itemRect(item: SelfViewerItem | undefined): DOMRect | null {
+  if (!item)
+    return null
+  const live = item.el && item.el.isConnected ? item.el.getBoundingClientRect() : null
+  return live && live.width > 8 && live.height > 8 ? live : item.rect
 }
 
 /**
@@ -422,16 +441,28 @@ function placeImg(animate: boolean) {
   if (!nw || !nh)
     return
   const r = containRect(nw, nh)
-  if (!animate)
-    u.img.classList.add('is-snap')
+  const prevW = parseFloat(u.img.style.width) || 0
+  const prevH = parseFloat(u.img.style.height) || 0
+  const prevX = parseFloat(u.img.style.left) || 0
+  const prevY = parseFloat(u.img.style.top) || 0
+
   u.img.style.left = `${r.x}px`
   u.img.style.top = `${r.y}px`
   u.img.style.width = `${r.w}px`
   u.img.style.height = `${r.h}px`
-  if (!animate) {
-    // 强制一次布局，让 transition 从这一帧重新计时
-    void u.img.offsetWidth
-    u.img.classList.remove('is-snap')
+
+  if (animate && prevW > 8 && prevH > 8 && r.w > 8 && r.h > 8 && !prefersReducedMotion()) {
+    const dx = (prevX + prevW / 2) - (r.x + r.w / 2)
+    const dy = (prevY + prevH / 2) - (r.y + r.h / 2)
+    const sx = prevW / r.w
+    const sy = prevH / r.h
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.005 || Math.abs(sy - 1) > 0.005) {
+      const base = u.img.style.transform || 'none'
+      u.img.animate([
+        { transform: `${base === 'none' ? '' : `${base} `}translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})` },
+        { transform: base },
+      ], { duration: 260, easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' })
+    }
   }
 }
 
@@ -658,8 +689,7 @@ function show(i: number, flip: boolean) {
   const ready = startPreloads(steps)
 
   // 起点用**缩略图元素现量**（`item.rect` 是点击那一刻的快照，中间可能已经重排）
-  const el = item.el
-  const start = el && el.isConnected ? el.getBoundingClientRect() : item.rect
+  const start = itemRect(item)
 
   /* ---- 阶段 1：裁剪缩略图 ----
      页面上刚显示过，基本都在 HTTP 缓存里，几乎瞬间可用 —— 先把「点开有东西」解决掉，
@@ -690,7 +720,7 @@ function show(i: number, flip: boolean) {
         const dx = start.left + start.width / 2 - cx - sx * (r.left + r.width / 2 - cx)
         const dy = start.top + start.height / 2 - cy - sy * (r.top + r.height / 2 - cy)
         u.stage.animate([
-          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})` },
           { transform: 'none' },
         ], { duration: DUR_OPEN, easing: EASE })
       }
@@ -964,12 +994,17 @@ function setHostsHidden(hidden: boolean) {
 /**
  * 打开时锁页面滚动。右侧滚动条会消失，用 padding 把宽度补回来 ——
  * 不补的话整页会向右横移 17px，关闭时再弹回去，看着像抖了一下。
+ *
+ * **还原的是「打开前那个值」，不是空字符串**：动态悬浮窗自己也锁着滚动
+ * （`<html>` 行内 `overflow: hidden`），这里如果一律清空，关掉图片之后
+ * 悬浮窗底下的动态流就跟着能滚了。
  */
 function lockScroll() {
   if (scrollLocked)
     return
   scrollLocked = true
   const root = document.documentElement
+  savedOverflow = root.style.overflow
   const sw = window.innerWidth - root.clientWidth
   if (sw > 0)
     root.style.paddingRight = `${sw}px`
@@ -981,7 +1016,7 @@ function unlockScroll() {
     return
   scrollLocked = false
   const root = document.documentElement
-  root.style.overflow = ''
+  root.style.overflow = savedOverflow
   root.style.paddingRight = ''
 }
 
@@ -989,6 +1024,9 @@ export function openSelfViewer(list: SelfViewerItem[], i: number) {
   const u = ensureUi()
   if (!u || !list.length)
     return
+  // 打开会锁滚动（body 补 17px），播放器跟着重排 —— B 站弹幕引擎就是在那一下把字号
+  // 算小的（见 videoBeta 的 startDanmakuFontHeal）。非播放页那边直接 return，零成本。
+  rearmDanmakuHeal()
   items = list
   index = clamp(i, 0, list.length - 1)
   scale = 1
@@ -1033,8 +1071,7 @@ export function closeSelfViewer() {
   const item = items[index]
   // **关闭时重新量缩略图**：打开期间页面可能滚动 / 动态流重排（实测连续开关时
   // 缩略图上移了 333px），用点击那一刻的 rect 会飞到空位置。
-  const live = item?.el && item.el.isConnected ? item.el.getBoundingClientRect() : null
-  const rect = live && live.width > 8 && live.height > 8 ? live : item?.rect
+  const rect = itemRect(item)
   const r = u.img.getBoundingClientRect()
   const canFlip = !!(rect && rect.width > 8 && r.width > 8 && !prefersReducedMotion())
   if (canFlip && rect) {
@@ -1099,6 +1136,9 @@ export function closeSelfViewer() {
     swapSeq++
     unlockScroll()
     setHostsHidden(false)
+    // 解锁又是一次重排（宽度回吐 17px），B 站弹幕引擎可能再读一次设置 —— 顺手核一眼
+    // 字号（见 videoBeta 的 startDanmakuFontHeal；非播放页那边直接 return，零成本）
+    rearmDanmakuHeal()
   }, (prefersReducedMotion() ? 0 : DUR_CLOSE) + 40)
 }
 

@@ -38,10 +38,18 @@ export function crc32(buf) {
 }
 
 /**
- * 编辑残留：UNC 路径上改文件只能「改名 + 重建」，偶尔会留下 `.tmpold1234` / `.new567`。
- * 这些绝不能进包 —— 商店包会被判「包含无关文件」，源码包也会白胖一圈。
+ * 编辑残留 / 系统旁挂文件：UNC 路径上改文件只能「改名 + 重建」，偶尔会留下 `.tmpold1234` / `.new567`；
+ * Windows 从浏览器下载或从别处拷文件时，还会在旁边生成一个 `xxx.ico:Zone.Identifier`
+ * （ADS 标记，内容是 `[ZoneTransfer]` 那几行）。两者都绝不能进包 ——
+ * 商店包会被判「包含无关文件」，源码包也会白胖一圈。
  */
 export function isJunk(name) {
+  // `:Zone.Identifier` 这种带冒号的名字在 zip 里是非法条目，解压工具会直接报错。
+  // 除了 ASCII 冒号，还有一种「全角冒号」的变体（`xxx.css：Zone.Identifier`，U+FF1A）——
+  // 是某些下载 / 同步工具转写出来的，仓库里 src/ 下实测冒出 4 个。两种都按内容串判，
+  // 不去比冒号本身。
+  if (name.includes('Zone.Identifier'))
+    return true
   return name === '.DS_Store' || /\.(tmpold|new)\d+$/.test(name) || name.endsWith('.tmpold')
 }
 

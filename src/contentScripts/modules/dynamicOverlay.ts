@@ -1,9 +1,10 @@
 import { get, onConfigChange } from '../config'
 import { prefersReducedMotion } from './designTokens'
 import { applyOpusSplit, RELAYOUT_EVENT, resetOpusSplit, SPLIT_MIN_HEIGHT, SPLIT_MIN_WIDTH, SPLIT_ON_CLASS } from './dynamicOpusLayout'
-import { getGlassParams } from './glassConfig'
 import { canonicalVideoUrl } from './hoverPrefetch'
-import { IMAGE_DUR_CLOSE, IMAGE_DUR_OPEN, IMAGE_EASE } from './imageViewer'
+import { closeSelfViewer, isSelfViewerOpen } from './imageViewerSelf'
+import { registerM3ShadowRoot } from './m3ThemeEngine'
+import { installRipple } from './ripple'
 import { EMBED_REVEAL_MSG } from './videoBeta'
 import dynamicOverlayCss from './dynamicOverlay.css?inline'
 
@@ -137,7 +138,9 @@ const EMBED_CSS = `
   html.${EMBED_CLASS},
   html.${EMBED_CLASS} body {
     overflow-x: hidden !important;
-    background: #FFFFFF !important;
+    /* 颜色跟 Opus M3 模块共用 designTokens.css 的令牌（夜间随 bili-elite-night 一起翻），
+       这里的 fallback 只兜「模块还没注入」的极短一瞬。 */
+    background: var(--gm3-surface, #FFFFFF) !important;
   }
   html.${EMBED_CLASS} #bili-header-container,
   html.${EMBED_CLASS} .z-top-container,
@@ -158,10 +161,10 @@ const EMBED_CSS = `
     box-sizing: border-box !important;
   }
   html.${EMBED_CLASS} #app .content .card {
-    background: #ffffff !important;
-    border: 1px solid rgba(131, 131, 145, 0.18) !important;
-    border-radius: 16px !important;
-    box-shadow: none !important;
+    background: var(--gm3-surface-lowest, #ffffff) !important;
+    border: 1px solid var(--gm3-outline-variant, rgba(131, 131, 145, 0.18)) !important;
+    border-radius: 24px !important;
+    box-shadow: var(--blie-opus-shadow, 0 1px 2px rgba(60, 64, 67, 0.08), 0 2px 10px rgba(60, 64, 67, 0.06)) !important;
     overflow: hidden !important;
   }
   html.${EMBED_CLASS} .bili-dyn-item {
@@ -194,15 +197,15 @@ const EMBED_CSS = `
   }
   html.${EMBED_CLASS}.${EMBED_DARK_CLASS},
   html.${EMBED_CLASS}.${EMBED_DARK_CLASS} body {
-    background: #1F2125 !important;
+    background: var(--gm3-surface, #1F2125) !important;
     color-scheme: dark;
   }
   html.${EMBED_CLASS}.${EMBED_DARK_CLASS} #app .content .card {
-    background: #2A2D32 !important;
-    border-color: rgba(131, 131, 145, 0.16) !important;
+    background: var(--gm3-surface-lowest, #2A2D32) !important;
+    border-color: var(--gm3-outline-variant, rgba(131, 131, 145, 0.16)) !important;
   }
   html.${EMBED_CLASS}.${EMBED_DARK_CLASS} .bili-dyn-item {
-    --bg1: #2A2D32;
+    --bg1: var(--gm3-surface-lowest, #2A2D32);
   }
 
   /* ===== 两栏布局（窗口够宽时由 dynamicOpusLayout.ts 挂 ${SPLIT_ON_CLASS}） =====
@@ -247,7 +250,9 @@ const EMBED_CSS = `
     overscroll-behavior: contain;
   }
   .blie-split__right {
-    border-left: 1px solid rgba(131, 131, 145, 0.18);
+    border-left: 1px solid var(--gm3-outline-variant, rgba(131, 131, 145, 0.18));
+    /* 分栏后右栏就是「评论卡片」：M3 卡片层；左栏纯文字时留在画布层。 */
+    background-color: var(--gm3-surface-lowest, #ffffff);
   }
   /* 两栏自己的滚动条：跟页面根滚动条同一套细条（原生那条在深色窗口上是一条亮线） */
   .blie-split__left,
@@ -314,7 +319,7 @@ const EMBED_CSS = `
     position: sticky;
     top: 0;
     z-index: 3;
-    background: #FFFFFF;
+    background: var(--gm3-surface-lowest, #FFFFFF);
   }
   /* 评论区左右留白：B 站原版就是 24px，之前为了塞进窄栏收到 16，读起来贴边 */
   .blie-split .bili-comment-container {
@@ -328,7 +333,7 @@ const EMBED_CSS = `
     justify-content: center;
     padding: 16px;
     overflow: hidden;
-    background: #F6F7F8;
+    background: var(--gm3-surface-container, #F6F7F8);
   }
   .blie-split.is-media .dyn-card-opus__pics {
     position: relative;
@@ -488,38 +493,15 @@ const EMBED_CSS = `
 
   /* 两栏的夜间配色：舞台底色 / 吸顶标签栏 / 分栏线 */
   html.${EMBED_CLASS}.${EMBED_DARK_CLASS}.${SPLIT_ON_CLASS} .blie-split__right {
-    border-left-color: rgba(131, 131, 145, 0.16);
+    border-left-color: var(--gm3-outline-variant, rgba(131, 131, 145, 0.16));
   }
   html.${EMBED_CLASS}.${EMBED_DARK_CLASS}.${SPLIT_ON_CLASS} .blie-split.is-media .blie-split__left {
-    background: #26282D;
-  }
-  html.${EMBED_CLASS}.${EMBED_DARK_CLASS}.${SPLIT_ON_CLASS} .blie-split__right .bili-tabs__header {
-    background: #1F2125;
+    background: var(--gm3-surface-container, #26282D);
   }
 `
 
 const EXTERNAL_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></svg>`
 const CLOSE_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>`
-const ARROW_ICON = (dir: 'left' | 'right') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'left' ? 'm14 6-6 6 6 6' : 'm10 6 6 6-6 6'}"/></svg>`
-
-interface ViewerItem {
-  /** 原图地址（B 站缩略图的 `@264w_264h` 后缀已经去掉） */
-  src: string
-  /** 页面上那张图的原始地址：原图取不到（评论图偶尔只有缩略图）时回退用 */
-  thumb: string
-  /** 点击时那张图在**屏幕**上的位置（iframe 内 rect + iframe 偏移），FLIP 的起点 */
-  rect: DOMRect | null
-}
-
-interface ViewerUi {
-  root: HTMLElement
-  backdrop: HTMLElement
-  img: HTMLImageElement
-  prev: HTMLButtonElement
-  next: HTMLButtonElement
-  count: HTMLElement
-  close: HTMLButtonElement
-}
 
 interface OverlayUi {
   host: HTMLDivElement
@@ -528,7 +510,6 @@ interface OverlayUi {
   closeBtn: HTMLButtonElement
   body: HTMLElement
   frame: HTMLIFrameElement
-  viewer: ViewerUi
 }
 
 /** 能接管点击的页面：动态流（不是 `t.bilibili.com/{id}` 这种详情页本身） */
@@ -592,6 +573,13 @@ function resolveVideoUrl(target: Element): string | null {
   return url.href
 }
 
+/** 给详情地址挂上「我是悬浮窗里的一帧」这个标记（iframe 里的自己认，B 站忽略未知参数） */
+function withEmbed(url: string) {
+  const u = new URL(url)
+  u.searchParams.set(EMBED_PARAM, '1')
+  return u.href
+}
+
 /**
  * 这条动态是不是直播间 / 直播回放 —— 是的话整条交回 B 站，不弹悬浮窗。
  *
@@ -613,6 +601,8 @@ function isLiveItem(item: HTMLElement | null) {
 }
 
 export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = null
+  /** 悬浮窗里的涟漪（装在那个 shadow 上，随宿主一起销毁） */
+  let offRipple: (() => void) | null = null
   let isOpen = false
   let currentUrl = ''
   let loadTimer: number | null = null
@@ -634,10 +624,6 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
   let crossNav = false
   /** 揭幕消息的重试定时器（见 notifyFrameReveal）：close / 下一轮 open 时要收掉 */
   let revealTimers: number[] = []
-  /** 全屏看图器：开着的时候 Esc / ←→ 归它 */
-  let viewerOpen = false
-  let viewerItems: ViewerItem[] = []
-  let viewerIndex = 0
 
   function lockScroll() {
     if (savedOverflow !== null) return
@@ -938,282 +924,6 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     step()
   }
 
-  /* ===== 全屏看图器 =====
-     动态悬浮窗里的图片在 iframe 里，B 站自己的 PhotoSwipe 只能铺满 iframe（也就是悬浮窗那一块），
-     不是「全屏」。这里由父页面自己画一层：覆盖整个浏览器窗口、从点击位置 FLIP 放大、
-     背景用「高级材质 → 材质（评论区图片背景）」那套参数（模糊强度 + 背景明暗）。
-     和评论区点图的效果对齐，只是换成我们自己的实现。 */
-
-  /** B 站缩略图 URL 的尺寸后缀（`@264w_264h_1e_1c`），去掉就是原图 */
-  const THUMB_SUFFIX = /@[^/\s,]+$/
-
-  function toOriginal(url: string) {
-    return url.replace(THUMB_SUFFIX, '')
-  }
-
-  /** 背景明暗：50 为中性，越低越暗（黑罩）、越高越亮（白罩）—— 与 imageGlass 同一套换算 */
-  function tintFor(brightness: number) {
-    const mid = 50
-    const maxAlpha = 0.9
-    if (brightness <= mid)
-      return `rgba(0, 0, 0, ${(((mid - brightness) / mid) * maxAlpha).toFixed(3)})`
-    return `rgba(255, 255, 255, ${(((brightness - mid) / mid) * maxAlpha).toFixed(3)})`
-  }
-
-  function applyViewerGlass() {
-    if (!ui) return
-    const bd = ui.viewer.backdrop
-    if (get('imageGlass')) {
-      const p = getGlassParams()
-      const bf = `blur(${p.blur}px) saturate(180%) brightness(1.02)`
-      bd.style.backdropFilter = bf
-      bd.style.setProperty('-webkit-backdrop-filter', bf)
-      bd.style.background = tintFor(p.brightness)
-    }
-    else {
-      bd.style.backdropFilter = 'none'
-      bd.style.setProperty('-webkit-backdrop-filter', 'none')
-      // 没开材质时退回 B 站 PhotoSwipe 那层深色底
-      bd.style.background = 'rgba(0, 0, 0, 0.86)'
-    }
-  }
-
-  /** 图片铺满视口（留 48px 呼吸）后的位置 */
-  function containRect(nw: number, nh: number) {
-    const pad = 48
-    const vw = Math.max(120, window.innerWidth - pad * 2)
-    const vh = Math.max(120, window.innerHeight - pad * 2)
-    const scale = Math.min(vw / nw, vh / nh)
-    const w = nw * scale
-    const h = nh * scale
-    return { x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2, w, h }
-  }
-
-  /** 从相册里收集所有图片（原图地址 + 可见那张的屏幕位置），FLIP 起点只对可见的那张有意义 */
-  function collectAlbumItems(clicked: HTMLImageElement): ViewerItem[] {
-    const frameRect = ui?.frame.getBoundingClientRect()
-    if (!frameRect) return []
-    const album = clicked.closest('.bili-album')
-    const imgs = album
-      ? Array.from(album.querySelectorAll<HTMLImageElement>('.bili-album__preview__picture img'))
-      : [clicked]
-    return imgs
-      .map((im) => {
-        const r = im.getBoundingClientRect()
-        const visible = r.width > 8 && r.height > 8
-        const raw = im.currentSrc || im.src || ''
-        return {
-          src: toOriginal(raw),
-          thumb: raw,
-          rect: visible
-            ? new DOMRect(frameRect.left + r.left, frameRect.top + r.top, r.width, r.height)
-            : null,
-        }
-      })
-      .filter(it => !!it.src)
-  }
-
-  /** 换图序号：连续切图 / 关掉之后，旧那次加载的回调不许再动 DOM */
-  let viewerToken = 0
-
-  function showViewer(index: number, flip: boolean) {
-    if (!ui) return
-    const v = ui.viewer
-    const item = viewerItems[index]
-    if (!item) return
-    const start = flip ? item.rect : null
-    const token = ++viewerToken
-
-    // **先把上一张彻底清掉**。`<img>` 改 `src` 时浏览器会继续显示旧图、`naturalWidth`
-    // 也还是旧图的尺寸，直到新图解码完 —— 直接读就会「按上一张的比例摆好、再闪成新图」
-    // （用户报的「第一次打开比例错 + 闪上一张」）。视频评论区的 PhotoSwipe 没这个问题，
-    // 因为它从头到尾挂的是占位图，从来不读旧图尺寸。
-    v.img.style.opacity = '0'
-    v.img.removeAttribute('src')
-    v.img.removeAttribute('srcset')
-
-    const place = () => {
-      if (!ui || !viewerOpen || token !== viewerToken) return
-      const nw = v.img.naturalWidth
-      const nh = v.img.naturalHeight
-      // 尺寸真的有了才摆：宁可多等一帧，也别拿 0 / 旧值去算 contain
-      if (!nw || !nh) return
-      const target = containRect(nw, nh)
-      v.img.style.width = `${target.w}px`
-      v.img.style.height = `${target.h}px`
-      v.img.style.left = `${target.x}px`
-      v.img.style.top = `${target.y}px`
-      v.img.style.opacity = '1'
-      if (start && start.width > 8 && !prefersReducedMotion()) {
-        // FLIP：从点击那张图的位置 / 尺寸放大到铺满视口
-        const dx = start.left + start.width / 2 - (target.x + target.w / 2)
-        const dy = start.top + start.height / 2 - (target.y + target.h / 2)
-        const sx = start.width / target.w
-        const sy = start.height / target.h
-        v.img.animate([
-          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-          { transform: 'none' },
-        ], { duration: IMAGE_DUR_OPEN, easing: IMAGE_EASE })
-      }
-    }
-
-    /** 换 src 并等它**真的能画出来**（缓存命中时 `complete` 已经是 true，不用等事件） */
-    const load = (url: string) => new Promise<boolean>((resolve) => {
-      if (!url) {
-        resolve(false)
-        return
-      }
-      v.img.onload = () => resolve(!!v.img.naturalWidth)
-      v.img.onerror = () => resolve(false)
-      v.img.src = url
-      if (v.img.complete && v.img.naturalWidth)
-        resolve(true)
-    })
-
-    load(item.src).then((ok) => {
-      if (token !== viewerToken || !viewerOpen) return
-      if (ok) {
-        place()
-        return
-      }
-      // 原图地址取不到（评论图偶尔只给了 `@96w_96h` 缩略图）：退回页面上那张
-      if (item.thumb && item.thumb !== item.src) {
-        load(item.thumb).then((ok2) => {
-          if (ok2)
-            place()
-        })
-      }
-    })
-  }
-
-  function openViewer(items: ViewerItem[], index: number) {
-    if (!ui || !items.length) return
-    viewerItems = items
-    viewerIndex = Math.max(0, Math.min(index, items.length - 1))
-    viewerOpen = true
-    const v = ui.viewer
-    applyViewerGlass()
-    v.root.classList.add('is-open')
-    v.root.setAttribute('aria-hidden', 'false')
-    const multi = items.length > 1
-    v.prev.style.display = multi ? '' : 'none'
-    v.next.style.display = multi ? '' : 'none'
-    v.count.textContent = multi ? `${viewerIndex + 1} / ${items.length}` : ''
-    showViewer(viewerIndex, true)
-  }
-
-  function stepViewer(delta: number) {
-    if (!ui || !viewerOpen || viewerItems.length < 2) return
-    viewerIndex = (viewerIndex + delta + viewerItems.length) % viewerItems.length
-    ui.viewer.count.textContent = `${viewerIndex + 1} / ${viewerItems.length}`
-    showViewer(viewerIndex, false)
-  }
-
-  function closeViewer() {
-    if (!ui || !viewerOpen) return
-    viewerOpen = false
-    // 还在路上的图片加载不许再把图摆出来
-    viewerToken++
-    const v = ui.viewer
-    v.root.classList.remove('is-open')
-    v.root.setAttribute('aria-hidden', 'true')
-    const start = viewerItems[viewerIndex]?.rect
-    if (start && start.width > 8 && !prefersReducedMotion()) {
-      const r = v.img.getBoundingClientRect()
-      if (r.width > 8 && r.height > 8) {
-        const dx = start.left + start.width / 2 - (r.left + r.width / 2)
-        const dy = start.top + start.height / 2 - (r.top + r.height / 2)
-        const sx = start.width / r.width
-        const sy = start.height / r.height
-        v.img.animate([
-          { transform: 'none', opacity: 1 },
-          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.15 },
-        ], { duration: IMAGE_DUR_CLOSE, easing: IMAGE_EASE, fill: 'forwards' })
-      }
-    }
-    else {
-      v.img.animate([{ opacity: 1 }, { opacity: 0 }], { duration: IMAGE_DUR_CLOSE, fill: 'forwards' })
-    }
-    // 动画跑完再清 fill，否则下次打开会停在「缩回去」那一帧
-    window.setTimeout(() => {
-      if (!ui || viewerOpen) return
-      ui.viewer.img.getAnimations().forEach(a => a.cancel())
-      ui.viewer.img.style.opacity = '0'
-    }, IMAGE_DUR_CLOSE + 60)
-  }
-
-  /**
-   * iframe 里点图 → 父页面全屏看图器。
-   * 拦的是「相册缩略图 / 图库里当前那张 / 内联展开的大图」，工具栏上的按钮（查看大图 / 旋转）
-   * 不拦 —— 那是内联态里的操作，我们这一层根本不会出现那个工具栏。
-   */
-  /**
-   * 事件目标转成元素 —— **不能用 `instanceof Element`**。
-   *
-   * iframe 里的元素来自**另一个 realm**（那个 document 自己的 window），和父页面隔离世界里的
-   * `Element` 是两个构造器，`instanceof` 恒为 false。1.2.4 v017 第一版就是这么写的，结果
-   * 点击被直接 return 掉、B 站照常展开它自己的内联大图（用户截图里那条
-   * 「收起 / 查看大图 / 向左旋转 / 向右旋转」工具栏）。
-   */
-  function asElement(target: EventTarget | null): Element | null {
-    const el = target as Element | null
-    return el && typeof el.closest === 'function' ? el : null
-  }
-
-  /**
-   * 事件里真正被点的那张图。
-   *
-   * **必须走 `composedPath()`**：评论区的图片在 `<bili-comments>` 这个 web component 的
-   * shadow root 里，document 捕获阶段 `event.target` 已经被重定向成 host 元素，
-   * `target.closest('img')` 永远找不到它。composedPath 是唯一能穿进 shadow 的通道。
-   */
-  function imageFromEvent(event: Event): HTMLImageElement | null {
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : []
-    for (const node of path) {
-      const el = asElement(node as EventTarget)
-      if (!el || el.tagName !== 'IMG') continue
-      return isZoomableImage(el as HTMLImageElement) ? (el as HTMLImageElement) : null
-    }
-    return null
-  }
-
-  /**
-   * 这张图点下去该不该走全屏看图器。
-   * 排除头像 / 表情 / 图标 / 小图 —— 评论区里的图至少 100 宽，头像 48、表情更小。
-   * 视频 / 直播 / 番剧 / 专栏卡的封面也排除：那几类点下去应该是「进内容」，
-   * 不是「看封面大图」。
-   */
-  function isZoomableImage(im: HTMLImageElement) {
-    if (im.closest('.bili-album__watch__control')) return false
-    if (im.closest('.bili-avatar, .b-avatar, .bili-dyn-avatar, .bili-dyn-item__avatar, .emoji, .emoticon')) return false
-    if (im.closest('.bili-video-card, .bili-dyn-card-video, .bili-dyn-card-live, .bili-dyn-card-pgc, .bili-dyn-card-article, .dyn-ugc__wrap')) return false
-    const r = im.getBoundingClientRect()
-    return r.width >= 80 && r.height >= 80
-  }
-
-  /**
-   * B 站的相册在 **pointerdown / pointerup** 这一层就开始展开内联态（不等 click），
-   * 只拦 click 会晚一步：用户先看到那条「收起 / 查看大图 / 向左旋转 / 向右旋转」工具栏，
-   * 然后才轮到我们的全屏看图器。按下 / 抬起时就把事件截住 —— 只 `stopPropagation`，
-   * 不 `preventDefault`（图片本身的拖拽、文本选择不受影响）。
-   */
-  function onFramePointerDown(event: PointerEvent) {
-    if (!ui || !isOpen || event.button !== 0) return
-    if (!imageFromEvent(event)) return
-    event.stopPropagation()
-  }
-
-  function onFrameImageClick(event: MouseEvent) {
-    if (!ui || !isOpen || event.button !== 0) return
-    const img = imageFromEvent(event)
-    if (!img) return
-    const items = collectAlbumItems(img)
-    if (!items.length) return
-    event.preventDefault()
-    event.stopPropagation()
-    openViewer(items, Math.max(0, items.findIndex(it => !!it.rect)))
-  }
-
   /**
    * 给 iframe 里的同源页面补样式。
    * `fresh` 表示这是一次新的文档加载 —— 新文档里是否已有 bili_dark 要重新判断，
@@ -1243,6 +953,10 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     const dark = doc.documentElement.classList.contains('bili_dark')
     doc.documentElement.classList.toggle(EMBED_DARK_CLASS, dark)
     ui.root.classList.toggle('is-night', dark)
+    // iframe 里的内容脚本只装了设计令牌（没装 labFeatures），而 --gm3-* 的夜间那份挂在
+    // `html.bili-elite-night` 上。这里把同一个闸门同步进去，Opus M3 / 评论框的颜色才会翻；
+    // 这是悬浮窗自己的文档，不会影响外面的 B 站页面。
+    doc.documentElement.classList.toggle('bili-elite-night', dark)
 
     let style = doc.getElementById(EMBED_STYLE_ID) as HTMLStyleElement | null
     if (!style) {
@@ -1261,12 +975,11 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
 
     // 焦点在 iframe 里时，Esc 事件到不了外层的 window —— 每次加载完在同一份文档上
     // 再挂一个。文档一换监听自然消失，不会重复累积。
-    ui.frame.contentWindow?.addEventListener('keydown', onFrameKeydown, true)
-    // 图库里的图片点击 → 父页面的全屏看图器（见 onFrameImageClick）。
-    // pointerdown / pointerup 也要挂：B 站的相册不等 click 就展开内联态了。
-    doc.addEventListener('pointerdown', onFramePointerDown, true)
-    doc.addEventListener('pointerup', onFramePointerDown, true)
-    doc.addEventListener('click', onFrameImageClick, true)
+    //
+    // **挂冒泡阶段，别挂捕获**：看图器现在是**画在 iframe 里**的（见 index.ts 的 EMBED 分支），
+    // 它自己那条 document 捕获监听会 `stopImmediatePropagation` 吃掉 Esc / ←→。
+    // 用捕获的话 window 比它更早，按 Esc 会把整个悬浮窗连图一起关掉。
+    ui.frame.contentWindow?.addEventListener('keydown', onFrameKeydown, false)
   }
 
   function syncNight() {
@@ -1289,6 +1002,10 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     document.documentElement.appendChild(host)
 
     const shadow = host.attachShadow({ mode: 'open' })
+    // 颜色靠 `:root` 的 `--gm3-*` 继承；登记是留给将来按组件换肤（宿主上多一个 data-bili-m3）
+    registerM3ShadowRoot(shadow)
+    // 涟漪（1.2.6 v046）：「新标签页」与关闭键各一颗，样式由 installRipple 注入这个 shadow
+    offRipple = installRipple(shadow, '.dyn-open, .dyn-close')
     shadow.innerHTML = `
       <style>${dynamicOverlayCss}</style>
       <div class="dyn-root" role="dialog" aria-modal="true" aria-label="动态详情" aria-hidden="true">
@@ -1310,14 +1027,6 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
             <button class="dyn-close" type="button" title="关闭（Esc）" aria-label="关闭">${CLOSE_ICON}</button>
           </div>
         </div>
-        <div class="dyn-viewer" aria-hidden="true">
-          <div class="dyn-viewer__backdrop" data-close="viewer"></div>
-          <img class="dyn-viewer__img" alt="">
-          <button class="dyn-viewer__nav is-prev" type="button" aria-label="上一张">${ARROW_ICON('left')}</button>
-          <button class="dyn-viewer__nav is-next" type="button" aria-label="下一张">${ARROW_ICON('right')}</button>
-          <span class="dyn-viewer__count"></span>
-          <button class="dyn-viewer__close" type="button" aria-label="关闭">${CLOSE_ICON}</button>
-        </div>
       </div>
     `
 
@@ -1326,24 +1035,11 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     const closeBtn = shadow.querySelector('.dyn-close') as HTMLButtonElement
     const body = shadow.querySelector('.dyn-body') as HTMLElement
     const frame = shadow.querySelector('.dyn-frame') as HTMLIFrameElement
-    const viewer: ViewerUi = {
-      root: shadow.querySelector('.dyn-viewer') as HTMLElement,
-      backdrop: shadow.querySelector('.dyn-viewer__backdrop') as HTMLElement,
-      img: shadow.querySelector('.dyn-viewer__img') as HTMLImageElement,
-      prev: shadow.querySelector('.dyn-viewer__nav.is-prev') as HTMLButtonElement,
-      next: shadow.querySelector('.dyn-viewer__nav.is-next') as HTMLButtonElement,
-      count: shadow.querySelector('.dyn-viewer__count') as HTMLElement,
-      close: shadow.querySelector('.dyn-viewer__close') as HTMLButtonElement,
-    }
 
-    ui = { host, root, openLink, closeBtn, body, frame, viewer }
+    ui = { host, root, openLink, closeBtn, body, frame }
 
     shadow.querySelector('[data-close="scrim"]')!.addEventListener('click', close)
     closeBtn.addEventListener('click', close)
-    viewer.backdrop.addEventListener('click', closeViewer)
-    viewer.close.addEventListener('click', closeViewer)
-    viewer.prev.addEventListener('click', () => stepViewer(-1))
-    viewer.next.addEventListener('click', () => stepViewer(1))
     openLink.addEventListener('click', () => {
       // 让浏览器先把新标签页开出来，再收起悬浮窗
       window.setTimeout(close, 0)
@@ -1440,9 +1136,12 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     //   1. 同一帧里设 src 的话，iframe 的首次绘制会和窗口淡入抢同一帧，打开时先闪一下空窗；
     //   2. B 站详情页和动态流同站同进程，iframe 一导航就占住主线程 —— 实测入场动画会被
     //      冻在半路，opacity 从 0 直接跳到 1（等于没有动画）。
-    const navUrl = url
+    // 动态详情这一帧也要带 `blie_embed`：`index.ts` 靠它认出「这是悬浮窗里的一帧」，
+    // 才会在这一帧里装自绘看图器 / pswp 接管 / 相册入口 —— 图就开在悬浮窗里，
+    // 不再由父页面铺满整个浏览器窗口。「新标签页」那条地址上面已经把参数删掉了。
+    const navUrl = withEmbed(url)
     const startNav = () => {
-      if (!isOpen || currentUrl !== navUrl) return
+      if (!isOpen || currentUrl !== url) return
       u.frame.src = navUrl
     }
     window.requestAnimationFrame(() => {
@@ -1466,12 +1165,8 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
   function close() {
     if (!ui || !isOpen) return
     const u = ui
-    // 看图器开着时直接收掉（不播缩回动画：窗口本身也在淡出，两条动画叠在一起反而乱）
-    if (viewerOpen) {
-      viewerOpen = false
-      u.viewer.root.classList.remove('is-open')
-      u.viewer.root.setAttribute('aria-hidden', 'true')
-    }
+    // 看图器开着时先收掉它（它自己会跑缩回动画、并把焦点还回 iframe）
+    if (isSelfViewerOpen()) closeSelfViewer()
     isOpen = false
     currentUrl = ''
     crossNav = false
@@ -1565,42 +1260,26 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
   /** iframe 内部按 Esc 也要能关（同源文档上单独挂的监听，见 decorateFrame） */
   function onFrameKeydown(event: KeyboardEvent) {
     if (!isOpen) return
+    // 看图器画在 iframe 里，它开着的时候按键归它 —— 它在 document 捕获阶段就
+    // `stopImmediatePropagation` 了，正常轮不到这里；这条只是兜底（比如它被判成
+    // 「卡住」自己复位的那一下），别顺手把整个悬浮窗关掉。
+    if (ui?.frame.contentDocument?.querySelector('.blie-iv.is-open')) return
     if (event.key === 'Escape') {
       event.preventDefault()
-      // 看图器开着时先收看图器，别一下子把整个悬浮窗关掉
-      if (viewerOpen) closeViewer()
-      else close()
-      return
-    }
-    if (viewerOpen && event.key === 'ArrowLeft') {
-      event.preventDefault()
-      stepViewer(-1)
-    }
-    else if (viewerOpen && event.key === 'ArrowRight') {
-      event.preventDefault()
-      stepViewer(1)
+      close()
     }
   }
 
   function onKeydown(event: KeyboardEvent) {
     if (!isOpen) return
     if (event.repeat || event.isComposing || event.defaultPrevented) return
+    // 看图器开着：Esc / ←→ / 缩放全是它的事（window 捕获比它的 document 捕获更早，
+    // 不挡的话按 Esc 会连整个悬浮窗一起关掉）
+    if (isSelfViewerOpen()) return
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (viewerOpen) closeViewer()
-      else close()
-      return
-    }
-    if (viewerOpen && event.key === 'ArrowLeft') {
-      event.preventDefault()
-      event.stopPropagation()
-      stepViewer(-1)
-    }
-    else if (viewerOpen && event.key === 'ArrowRight') {
-      event.preventDefault()
-      event.stopPropagation()
-      stepViewer(1)
+      close()
     }
   }
 
@@ -1632,6 +1311,8 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     }
     clearRevealTimers()
     unlockScroll()
+    offRipple?.()
+    offRipple = null
     ui?.host.remove()
     ui = null
   }

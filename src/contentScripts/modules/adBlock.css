@@ -47,7 +47,7 @@
       「内层被摘、外层留下」的洞。实测同一页 72 个可见格子里，普通卡带 cm 的 0 个，
       13 个命中全是广告卡（含已隐藏的），没有误伤。 */
 .video-list > *:has(:is(.bili-video-card__stats--ad, .ad-feedback-entry, a[href*="cm.bilibili.com"])),
-.recommended-container_floor-aside .container > *:has(:is(.bili-video-card__stats--ad, .ad-feedback-entry, a[href*="cm.bilibili.com"])),
+:is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:has(:is(.bili-video-card__stats--ad, .ad-feedback-entry, a[href*="cm.bilibili.com"])),
 .bili-feed-card:has(:is(.bili-video-card__stats--ad, .ad-feedback-entry, a[href*="cm.bilibili.com"])) {
   display: none !important;
 }
@@ -56,9 +56,13 @@
       `.ad-report-inner` 才是广告本体，带 `data-loc-id`），播放页右栏顶上那张卡、
       右下角浮出来的 banner 都是它。摘掉外壳 = 整块广告连占位一起去掉。 */
 .ad-report,
-/* 3.1) 右栏顶上那个「广告 pod」外壳。`.ad-report` 摘掉之后它还剩一条 62px 的空壳
-      （里面只有一个空的弹幕广告盒 `#danmukuBox`），不摘掉就是一块凭空多出来的留白。 */
-.video-pod-above-modules,
+/* 3.1) 右栏顶上那个「广告 pod」里的广告卡。**外壳 `.video-pod-above-modules` 本身不能摘**
+      （1.2.6 v014）：外壳里除了广告还装着 `#danmukuBox` —— 播放页右栏顶部的**弹幕列表**，
+      连外壳一起摘掉等于把弹幕列表整块抹了（用户报「弹幕列表没了」就是这个）。
+      所以只摘外壳里的广告子节点：`.ad-report`（上面那条已覆盖）+ 广告卡壳
+      `.video-card-ad-small`（`.ad-report` 摘掉后它还留着一条空卡）。
+      `#slide_ad` 那块 411×235 的占位归「界面优化 → 播放页右栏留白收起」管（topbar.css §10）。 */
+.video-pod-above-modules .video-card-ad-small,
 /* 3.2) 搜索页顶部的品牌广告位（实测是个空容器，填上就是一条品牌广告） */
 .brand-ad-list,
 /* 4) 推荐流里的「运营推荐」小卡：360×80，链接带 `playrecommendByOp` /
@@ -94,4 +98,17 @@
 .video-resource-list:has(.activity-m-v1),
 .video-resource-list:has(.promo-banner) {
   margin-block: 0 !important;
+}
+
+/* 7) 动态页（t.bilibili.com）右栏的轮播广告卡：316×185 的横幅，链接走 `cm.bilibili.com`
+     上报（带 `ad_card`），和「社区中心」「bilibili热搜」并排。类名本身就叫 `.bili-dyn-ads`。
+      它外面还包着一层 `aside.right > section`，而「动态页优化」会给 `aside.right > section`
+      套卡片材质（白底 + 1px 描边 + 16 圆角）——只藏内层 `.bili-dyn-ads` 会留下一条 2px 的
+      白色空卡描边。实测那个 section 里只有这一张广告（唯一子元素），所以连外壳一起摘掉。
+      兜底再带一条 `cm.bilibili.com`：万一 B 站换了类名，广告链接的骨架还在（实测右栏另外两个
+      section 里没有 cm 链接，不会误伤社区中心 / 热搜）。 */
+.bili-dyn-ads,
+aside.right > section:has(> .bili-dyn-ads:only-child),
+aside.right > section:has(a[href*="cm.bilibili.com"]) {
+  display: none !important;
 }

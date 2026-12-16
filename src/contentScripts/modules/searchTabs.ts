@@ -37,6 +37,12 @@ const INIT_CLASS = 'is-init'
 const FADE_CLASS = 'blie-tab-fade'
 /** 宽为 0 时逐帧重试的上限（约 2 秒） */
 const RETRY_FRAMES = 120
+/**
+ * 指示条比标签文字两侧各收进来的像素（1.2.6 v047）。
+ * 用户要求的是「M3 圆角短条」而不是一根顶满整格的长条：收 6px 后它比文字窄一圈，
+ * 视觉上像一小段胶囊压在底线上，和 Chrome / Google 搜索页的分类条一致。
+ */
+const IND_INSET = 6
 
 export function setupSearchTabs(): () => void {
   if (location.hostname !== HOST)
@@ -69,8 +75,9 @@ export function setupSearchTabs(): () => void {
     const active = nav.querySelector<HTMLElement>(`:scope > ${ACTIVE_SEL}`)
     if (!active || active.offsetWidth === 0)
       return false
-    ind.style.width = `${active.offsetWidth}px`
-    ind.style.transform = `translateX(${active.offsetLeft}px)`
+    // 两侧各收 IND_INSET，宽度不足时保底 12px（否则窄标签上会缩成一条线）
+    ind.style.width = `${Math.max(12, active.offsetWidth - IND_INSET * 2)}px`
+    ind.style.transform = `translateX(${active.offsetLeft + IND_INSET}px)`
     cancelRetry()
     return true
   }

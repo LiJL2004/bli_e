@@ -1,0 +1,928 @@
+/* ==========================================================================
+   B 站宿主页面的 Material 3 接管（1.2.6 v046）
+
+   闸门：`html[data-bili-m3]`。属性由 m3ThemeEngine 常开挂上（种子色固定 Google 蓝），
+   保留这个闸门是为了将来「一键关掉 M3」时只摘属性就能整份失效。
+
+   颜色全部读 `--gm3-*`（designTokens.css 里那份页面级令牌）：这一版只有一套 Google 蓝，
+   将来换肤只改顶层变量，这里一条选择器都不用动。
+
+   两条硬约束（PROJECT-MAP §5 场景 E）：
+     · 只写样式，**不碰 `#mirror-vdcon` 里的 DOM**（不插、不搬、不删）；
+     · 会改尺寸 / 位置的规则一律带 `:not(.bili-elite-vb-immersive)`，沉浸模式（宽屏 /
+       网页全屏 / 全屏）保持原样。
+
+   **播放页那两块黑白主题不在这里**（1.2.6 v046 明确划出去）：
+     · `.follow-btn`（关注 / 已关注：黑底白字胶囊）
+     · `.video-toolbar-left-item`（点赞 / 投币 / 收藏 / 转发 / 更多：浅灰底黑字胶囊）
+   它们由 `videoUi.css` 的 `--yt-*` 那套黑白令牌维护，本文件**刻意不写这两个选择器** ——
+   v045 曾经用 M3 主色覆盖过，用户要求退回。
+
+   **空间页那两颗「关注」是另一套类名**（v050）：
+     · 头部 Banner 的 `.space-follow-btn`（已关注是 `.gray`）
+     · 右栏直播间的 `.living-section__follow`
+   它们是空间页自己的组件，和播放页 `.follow-btn` 没有交集；v050 起也换成同一套
+   黑底白字胶囊 + 按压回弹，写在 §10。所以「不写 `.follow-btn`」这条红线仍然成立。
+   ========================================================================== */
+
+/* ---------- 1. 全站原生变量：一次覆盖 70% 的原生按钮 / 高亮 / 底色 ---------- */
+html[data-bili-m3] {
+  --brand_blue: var(--gm3-primary) !important;
+  --brand_blue_hover: var(--gm3-primary-hover) !important;
+  --brand_blue_active: var(--gm3-primary-active) !important;
+  --brand_blue_thin: var(--gm3-primary-container) !important;
+  /* **粉色不动**（1.2.6 v064 起）：B 站把大会员名字写成内联 `color: var(--brand_pink)`，
+     所以只要这里把 --brand_pink 换成蓝的，所有大会员名字就跟着变蓝（用户截图里
+     「世界猎人」就是）。粉色只出现在名字和「直播中」这类小标签上，不参与按钮配色，
+     留原版反而是对的。见 `PINK-NAME-BRIEF.md`。 */
+
+  /* 表面三档按 B 站原来的层级对位：bg1 = 卡片白、bg2 = 次级浅底、bg3 = 悬停更深一档 */
+  --bg1: var(--gm3-surface-lowest) !important;
+  --bg2: var(--gm3-surface-low) !important;
+  --bg3: var(--gm3-surface-container) !important;
+  --bg1_float: var(--gm3-surface-lowest) !important;
+  --bg2_float: var(--gm3-surface-low) !important;
+  --graph_bg_thin: var(--gm3-surface-low) !important;
+  --graph_bg_regular: var(--gm3-surface) !important;
+  --graph_bg_thick: var(--gm3-surface-container) !important;
+  --graph_bg_bright: var(--gm3-surface-lowest) !important;
+
+  --text1: var(--gm3-on-surface) !important;
+  --text2: var(--gm3-on-surface-variant) !important;
+  --text3: var(--gm3-on-surface-muted) !important;
+  --text_link: var(--gm3-primary) !important;
+  --line_light: var(--gm3-outline-variant) !important;
+  --line_regular: var(--gm3-outline-variant) !important;
+  --line_bold: var(--gm3-outline) !important;
+}
+
+/* ---------- 2. 播放页：弹幕发送 / 评论发送（Filled Button） ----------
+   只换颜色与圆角，不碰内边距 / 高度 —— 那两处是播放器与评论框自己的栅格。 */
+html[data-bili-m3] .bpx-player-dm-btn-send .bui-button,
+html[data-bili-m3] .reply-box-send,
+html[data-bili-m3] .reply-send-btn,
+html[data-bili-m3] .comment-send-lite {
+  background-color: var(--gm3-primary) !important;
+  color: var(--gm3-on-primary) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+/* ---------- 3. 首页：换一换 / 频道胶囊 ---------- */
+html[data-bili-m3] .feed-roll-btn .roll-btn {
+  background-color: var(--gm3-surface-low) !important;
+  color: var(--gm3-on-surface) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  border-radius: var(--gm3-radius-card) !important;
+}
+
+html[data-bili-m3] .feed-roll-btn .roll-btn:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-color: transparent !important;
+}
+
+html[data-bili-m3] .channel-link,
+html[data-bili-m3] .channel-entry-more__link {
+  background-color: var(--gm3-surface-low) !important;
+  color: var(--gm3-on-surface-variant) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3] .channel-link:hover,
+html[data-bili-m3] .channel-entry-more__link:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 顶栏「投稿」键（1.2.6 v048）：背景其实挂在 `.upload-entry__trigger` 上，不是外层
+   `.right-upload-entry` —— 空间页用的就是这套原生顶栏（实测 bg rgb(11,87,208) / 8px 直角），
+   上一轮只改外层所以一个像素都没变。文字 / 图标是独立节点，颜色要一起给。 */
+html[data-bili-m3] .upload-entry__trigger {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3] .upload-entry__trigger :is(.trigger-text, .trigger-icon) {
+  color: var(--gm3-on-primary-container) !important;
+}
+
+html[data-bili-m3] .upload-entry__trigger:hover {
+  background-color: var(--gm3-secondary-container) !important;
+}
+
+html[data-bili-m3] .upload-entry__trigger:hover :is(.trigger-text, .trigger-icon) {
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* ---------- 4. 分页器（搜索页 / 空间页 / 评论区共用一套 vui 组件） ----------
+   1.2.6 v047：激活页从「深蓝实心」降成 Tonal 胶囊（Primary Container）——
+   分页是高频、低权重的控件，实心深蓝会把它抬到和主操作一样重。 */
+html[data-bili-m3] .vui_button--active-blue,
+html[data-bili-m3] .vui_pagenation--btn-num.vui_button--active-blue,
+html[data-bili-m3] .be-pager-item-active .be-pager-item {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600 !important;
+}
+
+html[data-bili-m3] .vui_pagenation--btn-num:not(.vui_button--active-blue):hover,
+html[data-bili-m3] .be-pager-item:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+/* ---------- 5. 空间页：主操作 / 次级胶囊 / 创作推广 / 标签页 ----------
+   覆盖「+ 置顶视频」「视频投稿」「投稿管理」「查看更多」以及各子页的分页与标签。
+
+   **两条硬规矩**（都是踩过的坑）：
+   1. 只在 `html.bili-elite-space-host` 下写 —— 这里的 `.vui_button--default` /
+      `.contribution-btn` 是通用类，不圈站会把搜索页 / 消息页一起改掉；
+   2. 深蓝 `--gm3-primary` 只留给「关注」这一颗真正的全局主操作，其余一律 Tonal
+      （Primary Container）或 Surface chip —— 大面积实心深蓝会让页面又重又硬。 */
+
+/* 主强调（Tonal Filled）：+ 置顶视频、空态里的投稿按钮 */
+html[data-bili-m3].bili-elite-space-host :is(.bili-btn-primary, .be-button--primary, .space-btn-primary, .pin-video-btn),
+html[data-bili-m3].bili-elite-space-host .space-empty .bili-btn,
+html[data-bili-m3].bili-elite-space-host .up-empty .bili-btn {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600 !important;
+}
+
+html[data-bili-m3].bili-elite-space-host :is(.bili-btn-primary, .be-button--primary, .space-btn-primary, .pin-video-btn):hover,
+html[data-bili-m3].bili-elite-space-host .space-empty .bili-btn:hover,
+html[data-bili-m3].bili-elite-space-host .up-empty .bili-btn:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 全局主操作：关注。整个空间页只有它保留深蓝实心（一页一颗，才有分量） */
+html[data-bili-m3].bili-elite-space-host .space-follow-btn {
+  background-color: var(--gm3-primary) !important;
+  color: var(--gm3-on-primary) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .space-follow-btn:hover {
+  background-color: var(--gm3-primary-hover) !important;
+}
+
+/* 次级（Surface chip）：视频投稿 / 投稿管理 / 查看更多 —— 原来都是直角白框 */
+html[data-bili-m3].bili-elite-space-host :is(.space-btn-tonal, .space-more-btn, .more-btn, .contribution-btn, .vui_button--default) {
+  background-color: var(--gm3-surface) !important;
+  color: var(--gm3-on-surface-variant) !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host :is(.space-btn-tonal, .space-more-btn, .more-btn, .contribution-btn, .vui_button--default):hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 播放全部：Tonal 胶囊（它比「查看更多」重一档，但不到实心）。
+   两个类名都写：B 站实测是 `.playall-btn`，参考稿里写的是 `.play-all-btn`。 */
+html[data-bili-m3].bili-elite-space-host :is(.play-all-btn, .playall-btn) {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host :is(.play-all-btn, .playall-btn):hover {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+}
+
+/* 「查看更多」：真实 DOM 是 `.btns > button.vui_button`（没有自己的修饰类），
+   同级的「播放全部」带 `.action-btn` / `.playall-btn`，用 :not 排掉即可。
+   实测原来是白底 + 0.67px 硬边框 + 8px 直角。 */
+html[data-bili-m3].bili-elite-space-host .btns > .vui_button:not(.action-btn) {
+  background-color: var(--gm3-surface) !important;
+  color: var(--gm3-on-surface-variant) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .btns > .vui_button:not(.action-btn):hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 「视频投稿 / 投稿管理」：外层 `.upload-section-jumper` 是一整个带 0.67px 硬边框的
+   直角盒子（6px 圆角），里面两个裸 <a>。外层收成胶囊，两个 <a> 各自也是胶囊，
+   悬停只给那半边上色 —— 视觉上就是一枚分段胶囊，不再是白框。 */
+html[data-bili-m3].bili-elite-space-host .upload-section-jumper {
+  background-color: var(--gm3-surface) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  overflow: hidden;
+}
+
+html[data-bili-m3].bili-elite-space-host .upload-section-jumper > a {
+  border-radius: var(--gm3-radius-pill) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .upload-section-jumper > a:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 「用花生创作 / 用 updream 创作」：真实 DOM 里没有渐变 CSS，那两张紫粉渐变是
+   一张 <img> 图（B 站活动位）。所以先藏图，再用 ::after 把标签写成文字，
+   整块降噪成 Surface Container High 胶囊。文案用 :has(alt) 取，顺序变了也不会错位。 */
+html[data-bili-m3].bili-elite-space-host .upload-section-creative__item {
+  background-image: none !important;
+  background-color: var(--gm3-surface-container-high) !important;
+  color: var(--gm3-on-surface) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .upload-section-creative__item > img {
+  display: none !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .upload-section-creative__item:has(img[alt*='花生'])::after {
+  content: '用花生创作';
+}
+
+html[data-bili-m3].bili-elite-space-host .upload-section-creative__item:has(img[alt*='updream'])::after {
+  content: '用 updream 创作';
+}
+
+html[data-bili-m3].bili-elite-space-host .upload-section-creative__item:hover {
+  background-color: var(--gm3-surface-variant) !important;
+}
+
+/* 空间页分页器（be-pager）：未激活的页码原本是直角方块，一起收成胶囊 */
+html[data-bili-m3].bili-elite-space-host .be-pager-item {
+  border-radius: var(--gm3-radius-pill) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .be-pager-item:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 右侧「用花生创作 / 用 updream 创作」：原版是紫粉渐变实心，最扎眼的一块。
+   降噪成柔和的 Surface Container High 胶囊，形状与其它 chip 一致。 */
+html[data-bili-m3].bili-elite-space-host :is(.creative-tool-btn, .creative-center-card a[style*='gradient'], .creative-center-card a[style*='linear-gradient']) {
+  background: var(--gm3-surface-container-high) !important;
+  color: var(--gm3-on-surface) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host :is(.creative-tool-btn, .creative-center-card a[style*='gradient'], .creative-center-card a[style*='linear-gradient']):hover {
+  background: var(--gm3-surface-variant) !important;
+}
+
+/* 空间页标签页（主页 / 动态 / 投稿 / 合集 / 收藏）：**1.2.6 v052 起不在这里管了**。
+   那一版把副导航栏整体升级成方案 C（Google Primary Tabs + 独立指示条 + 单色图标），
+   样式与指示条都在 spaceOptimize.css §4 / spaceNav.ts 里，跟「空间页优化」开关走。
+   原来这里那两条（选中 / 悬停都染成主色）会和方案 C 打架 —— 方案 C 要求悬停只铺一层
+   5% 底色、文字不动，而这两条带 !important 且特异性更高，压不掉，所以直接删掉。
+   关掉「空间页优化」时，副导航栏就回到 B 站原样（彩色图标 + 它自己那根底线）。 */
+
+/* ---------- 6. 动态页：直播徽章 / 发布按钮 / 未读提示条 ----------
+   动态页本来就有自己的 `--blie-dyn-*` 主题（dynamicOptimize.css，常开），
+   那边已经把强调色指到 `--gm3-*` 上了；这里补它没管的三处原生控件。
+   1.2.6 v047：原来这些是品牌粉 → 被映射成深蓝实心，最刺眼的就是左侧直播列表
+   那颗「直播中」徽章，现在统一降成 Tonal 胶囊。 */
+html[data-bili-m3] :is(.bili-dyn-live-users__item__living, .bili-dyn-live-users__tag, .bili-dyn-live-users__item__tag) {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 500 !important;
+}
+
+/* 6.1 左栏「正在直播」那颗徽章：换成个人主页头像上那套胶囊（1.2.6 v054）。
+   个人主页那颗是 `.live-ani > .living-tips`（§10.2）：Tonal 底 + 6px 呼吸点 + 「直播中」，
+   这里要把同一套观感搬到动态页，但**两边的 DOM 完全不一样** —— 动态页这颗
+   `.bili-dyn-live-users__item__living` 是个**空 div**，文字和图标全靠两个伪元素画：
+
+     ::before  B 站的 108×108 直播精灵图（scale .0926 + step-end 逐帧），品牌粉
+     ::after   一张 27×9 的「LIVE」白色字标 PNG
+     .living span  原生给它 width:40 / scale(.75)，但实测**没有这个 span**（div 是空的）
+
+   所以这里不是改颜色，是把两个伪元素整个换掉：`::before` 变呼吸点、`::after` 变文字。
+   只换色会留下粉色的精灵图和白色 LIVE 字标压在浅蓝底上 —— 那就是「割裂」的来源。 */
+html[data-bili-m3] .bili-dyn-live-users__item__living {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  /* 原生是 `width: 50px; padding-left: 10px`（按「精灵图 + LIVE 字标」排的）。换成文字后
+     必须让内容自己撑开：**不能写 `width: fit-content`** —— 这颗是绝对定位，左右都钉住时
+     fit-content 会被可用宽度（头像那 48px）截断，「直播中」三个字当场折成两行。 */
+  box-sizing: border-box;
+  width: max-content;
+  height: 18px;
+  padding: 0 7px;
+  /* 压在头像下沿并水平居中：`__left` = 头像 48 + 右内边距 12，所以 50% 是 30、要减 6 才回到
+     头像中心 24。B 站改这个 12px 内边距时这里要跟着改。 */
+  left: calc(50% - 6px);
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 600 !important;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+/* 精灵图 → 6px 呼吸蓝点。原生还带 `position: absolute; top: -46px; left: -44px;
+   width: 108px; height: 108px; transform: scale(.0926)` 与逐帧动画，必须一并复位。 */
+html[data-bili-m3] .bili-dyn-live-users__item__living::before {
+  content: '';
+  position: static;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--gm3-primary);
+  background-image: none;
+  transform: none;
+  animation: blie-space-live-breath 1.6s ease-in-out infinite;
+}
+
+/* 「LIVE」字标 → 中文「直播中」（与个人主页那颗完全一致的措辞） */
+html[data-bili-m3] .bili-dyn-live-users__item__living::after {
+  content: '直播中';
+  position: static;
+  width: auto;
+  height: auto;
+  background-image: none;
+  transform: none;
+}
+
+/* 万一某个版本真的渲染了 span（B 站样式里给它留了 width/scale），别和 ::after 叠成两遍 */
+html[data-bili-m3] .bili-dyn-live-users__item__living span {
+  display: none !important;
+}
+
+/* 「发布」按钮：Tonal 胶囊 + 悬停加深（状态层用前景色，不用白） */
+html[data-bili-m3] :is(.bili-dyn-publishing__action, .bili-dyn-publishing__submit) {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600 !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3] :is(.bili-dyn-publishing__action, .bili-dyn-publishing__submit):hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 直播卡上的「直播中」标签（.bili-dyn-card-live__tag）：左栏列表那两颗之外还有这一颗，
+   实测 bg rgb(11,87,208) / 2px 直角 / 白字 —— 一起收成 Tonal 胶囊。 */
+html[data-bili-m3] .bili-dyn-card-live__tag {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  border: none !important;
+  font-weight: 500 !important;
+}
+
+/* 「选择话题」：**一个字节都不改**（1.2.6 v071，用户要求），直接用 B 站原版。
+   这里原先有三段 —— 外层胶囊换 --gm3-surface、悬停换 --gm3-secondary-container、
+   内层壳 `.bili-topic-search__popover:not(.active)` 清成透明。它们改的是同一颗胶囊的
+   盒模型与两层底色，和 B 站自己的弹层（`.active` 时 360×320 的白色面板）互相牵制，
+   改一次坏一次；原版本来就是一颗浅灰胶囊，跟这套 M3 也不冲突。 */
+
+/* 「有新动态」提示条 */
+html[data-bili-m3] :is(.bili-dyn-list-notify, .bili-dyn-list__new, .bili-dyn-new-notify) {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+/* 右上角「bilibili 社区中心」横幅：整页唯一一块高饱和青蓝渐变图。
+   不隐藏，只降饱和 + 提一点亮度，并把内层那 6px 圆角拉到 16px（外层本来就是 16px，
+   内层圆角小所以看着还是方的）。 */
+html[data-bili-m3] .bili-dyn-banner__img,
+html[data-bili-m3] .bili-dyn-banner__img .b-img {
+  border-radius: var(--gm3-radius-card) !important;
+  overflow: hidden;
+}
+
+html[data-bili-m3] .bili-dyn-banner__img img {
+  filter: saturate(0.72) brightness(1.04);
+}
+
+/* 空间页右栏那几张白卡（认证 / 创作中心 / 公告 / 直播间）：原版 6px 圆角，
+   和左侧视频卡（16px）、设置面板（28px）差得太远，统一拉到 16px。 */
+html[data-bili-m3].bili-elite-space-host :is(.auth-section, .upload-section, .ann-section, .aside-card) {
+  border-radius: var(--gm3-radius-card) !important;
+}
+
+/* ---------- 7. 播放页：弹幕开关（Toggle） ---------- */
+html[data-bili-m3] .bpx-player-dm-switch input:checked + .bui-switch-body,
+html[data-bili-m3] .bui-switch-input:checked + .bui-switch-body {
+  background-color: var(--gm3-primary) !important;
+}
+
+/* ---------- 8. 播放页：选集 / 标签胶囊（非黑白区） ----------
+   选集模块的容器与间距由 videoUi.css 管，这里只染「当前这一集」与标签 chip 的颜色。
+   带 `:not(.bili-elite-vb-immersive)`：沉浸模式（宽屏 / 网页全屏 / 全屏）不接。 */
+html[data-bili-m3]:not(.bili-elite-vb-immersive) .video-pod :is(.video-pod__item.active, .video-pod__item.on, .video-pod__item--active) {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3]:not(.bili-elite-vb-immersive) .video-pod .video-pod__item:hover {
+  background-color: var(--gm3-surface-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3]:not(.bili-elite-vb-immersive) .video-tag-container .tag {
+  background-color: var(--gm3-surface-low) !important;
+  color: var(--gm3-on-surface-variant) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3]:not(.bili-elite-vb-immersive) .video-tag-container .tag:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* ---------- 9. 搜索页：立即观看 / + 关注 / 剧集网格 / 查看全部 ----------
+   真实 DOM（已登录实测）：
+     · 立即观看  BUTTON.vui_button.vui_button--blue.media-card-btn.pgc_btn_size（#0B57D0 / 8px）
+     · + 关注    BUTTON.vui_button.vui_button--blue（UP 主卡 .user-actions 里）
+     · 剧集 1..N BUTTON.vui_button.media-footer-btn（白底 + 0.67px 硬边框 / 8px）
+     · 查看全部  BUTTON.vui_button.vui_button--link.p_center（白底 / 8px）
+   `.vui_button--blue` 在播放页**一个都没有**（实测 count=0），所以这条不会碰到
+   黑白三连与关注键那条红线。 */
+/* 注意 `.user-actions .vui_button--blue` 这一条：UP 主卡的「+ 关注」被 B 站一条
+   带作用域属性的规则压着（实测只写 `.vui_button--blue` 时圆角生效、底色不生效），
+   补一级上下文才抢得过来。`.media-card-btn` / `.brand-action` 是影视卡与空间页
+   那两个具体按钮的类名，留着做兜底。 */
+html[data-bili-m3] .vui_button--blue,
+html[data-bili-m3] .user-actions .vui_button--blue,
+html[data-bili-m3] .media-card-btn,
+html[data-bili-m3] .brand-action {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600 !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3] .vui_button--blue:hover,
+html[data-bili-m3] .user-actions .vui_button--blue:hover,
+html[data-bili-m3] .media-card-btn:hover,
+html[data-bili-m3] .brand-action:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 剧集选集网格：34×34 的白底方框 → 10px 圆角、无边框、Surface 底 */
+html[data-bili-m3] .media-footer-btn {
+  background-color: var(--gm3-surface) !important;
+  color: var(--gm3-on-surface) !important;
+  border: none !important;
+  border-radius: 10px !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3] .media-footer-btn:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 「查看全部 X 部相关影视作品 >」：白底 8px 直角 → Surface 胶囊（文字保持主色） */
+html[data-bili-m3] .show-more-text > .vui_button--link {
+  background-color: var(--gm3-surface) !important;
+  color: var(--gm3-primary) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-bili-m3] .show-more-text > .vui_button--link:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 剧集按钮上漂浮的「限免 / 会员」小药丸：原版是品牌粉 #FB7299，在浅蓝画面里最跳。
+   按用户要求映射成 Secondary Container，并统一成胶囊。 */
+html[data-bili-m3] .media-footer-badge {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 500 !important;
+}
+
+/* 标题旁「番剧 / 电影 / 短剧」小标签：原版是透明底 + 0.67px 描边 + 4px 直角 */
+html[data-bili-m3] .tag.tag-primary.media-card-content-head-title-tag {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border: none !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  padding: 0 6px !important;
+}
+
+/* 封面左上角的「独家 / 大会员」角标：原版是青 #00C0FF / 粉 #FB7299 的半圆角贴片，
+   同样降成 Secondary Container 胶囊。 */
+html[data-bili-m3] .media-card-image-tag {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+/* ---------- 10. 他人空间：头像「直播中」/ 关注 / 发消息 / 充电 / 性别徽章 ----------
+   1.2.6 v050。真实 DOM（已登录实测 `space.bilibili.com/{mid}`，不造假节点）：
+
+     .space-avatar
+       ├── .avatar > .b-avatar…                   头像本体
+       └── a.live-ani                             开播时才渲染（v-if）
+             ├── .a-cycle.a-cycle-1/2/3           外圈扩散环（1px #FF6699 粉 + scaleUpCircle）
+             └── .living-tips                     「直播中」胶囊
+                   ├── .b-img > img               12×12 的 live.gif
+                   └── .living-text
+
+     .operations > .interactions
+       ├── .space-follow-btn                      未关注；已关注时追加 .gray
+       ├── a.message-btn
+       └── .more-actions …
+
+     .aside-card > .aside-card-header > .living-section__follow   右栏「直播间」关注
+     .elec-action > button.charge-btn                             右栏「充电」
+     .upinfo-detail__top > .gender > i.vui_icon                   性别徽章（16×16 / 50%）
+
+   **性别徽章的深蓝不是我们某条规则染的，是「内联变量」**：模板是
+   `<div class="gender" style="background-color: var(--brand_blue)">`（女性走 --brand_pink），
+   而 §1 把这两个品牌色都指到了 --gm3-primary —— 于是 16px 的实心深蓝圆点挂在一排浅色
+   元素中间格外扎眼。内联样式只能用 !important 压，且必须写在 `.gender` 本体上
+   （图标 `<i>` 的白色是继承来的，改父级 color 就跟着变）。 */
+
+/* 10.1 头像外圈：只换描边色，不动 1px 宽度 —— 三环的尺寸与扩散动画都由 B 站自己算，
+   改 border-width 会让三环错位。 */
+html[data-bili-m3].bili-elite-space-host .live-ani .a-cycle {
+  border-color: var(--gm3-primary-container) !important;
+}
+
+/* 10.2 「直播中」：Tonal 胶囊 + 6px 呼吸蓝点。
+   12px 的 live.gif 藏掉、换成 ::before 的圆点（gif 是品牌粉的，和浅蓝胶囊撞色）。
+   宽度不是内容撑开的（B 站用 inset 钉死），所以只调内部对齐，不写 width。 */
+html[data-bili-m3].bili-elite-space-host .live-ani .living-tips {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  font-weight: 600;
+}
+
+html[data-bili-m3].bili-elite-space-host .live-ani .living-tips .b-img {
+  display: none !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .live-ani .living-tips::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--gm3-primary);
+  animation: blie-space-live-breath 1.6s ease-in-out infinite;
+}
+
+html[data-bili-m3].bili-elite-space-host .live-ani .living-text {
+  color: inherit !important;
+  font-weight: 600;
+}
+
+@keyframes blie-space-live-breath {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 10.3 Banner 右上角「+ 关注」：换成播放页那套订阅键 —— 未关注黑底白字胶囊，
+   按下缩一档（140ms 位移 / 240ms 换色，与 videoUi.css 的关注键同一组时长）。 */
+html[data-bili-m3].bili-elite-space-host .space-follow-btn {
+  background-color: #0f0f0f !important;
+  color: #ffffff !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600 !important;
+  transition:
+    background-color 240ms var(--gm3-ease-standard),
+    color 240ms var(--gm3-ease-standard),
+    transform 140ms var(--gm3-ease-standard) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .space-follow-btn:hover {
+  background-color: #272727 !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .space-follow-btn:active {
+  transform: scale(0.95);
+}
+
+/* 已关注：半透明浅灰胶囊（B 站用 `.gray` 这个类名切换，实测自源码 `space-follow-btn gray`）。
+   它压在 Banner 图上，所以用半透明白 + 磨砂，而不是浅灰实色。 */
+html[data-bili-m3].bili-elite-space-host .space-follow-btn.gray {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
+html[data-bili-m3].bili-elite-space-host .space-follow-btn.gray:hover {
+  background-color: rgba(255, 255, 255, 0.26) !important;
+}
+
+/* 10.4 「发消息」：半透明磨砂胶囊，和黑胶囊并排时不抢戏。
+   底色沿用 B 站原来的 14% 白（只抬到 16%），加的是 blur —— 底下是用户自己的 Banner 图，
+   不磨砂会随图变花，字就糊了。 */
+html[data-bili-m3].bili-elite-space-host .message-btn {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600;
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  transition: background-color 240ms var(--gm3-ease-standard) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .message-btn:hover {
+  background-color: rgba(255, 255, 255, 0.26) !important;
+}
+
+/* 10.5 右栏「直播间」关注：原来是一颗 1px 蓝线框（27px 高 / 6px 圆角），和 Banner 那颗
+   割裂。统一成同一颗黑胶囊 —— border 留 1px 透明而不是删掉，否则盒高会从 27 掉到 25、
+   卡片头那一行跟着错位。 */
+html[data-bili-m3].bili-elite-space-host .living-section__follow {
+  background-color: #0f0f0f !important;
+  color: #ffffff !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600;
+  transition:
+    background-color 240ms var(--gm3-ease-standard),
+    transform 140ms var(--gm3-ease-standard) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .living-section__follow:hover {
+  background-color: #272727 !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .living-section__follow:active {
+  transform: scale(0.95);
+}
+
+/* 这颗黑胶囊坐在 `.aside-card` 上（夜间是 #1B1B1D），黑底黑卡会整颗消失 ——
+   夜间跟播放页订阅键一样反成白底黑字。Banner 那颗不反：它压的是图片，与主题无关。 */
+html[data-bili-m3].bili-elite-space-host.bili-elite-night .living-section__follow {
+  background-color: #f1f1f1 !important;
+  color: #0f0f0f !important;
+}
+
+html[data-bili-m3].bili-elite-space-host.bili-elite-night .living-section__follow:hover {
+  background-color: #d9d9d9 !important;
+}
+
+/* 10.6 右栏「充电」：深蓝实心 → Primary Container Tonal 胶囊。
+   图标是独立节点（`.charge-icon`，24px 字体图标），颜色不会自动继承按钮的 color。 */
+html[data-bili-m3].bili-elite-space-host .charge-btn {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border-color: transparent !important;
+  border-radius: var(--gm3-radius-pill) !important;
+  font-weight: 600 !important;
+  transition: background-color 240ms var(--gm3-ease-standard) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .charge-btn .charge-icon {
+  color: inherit !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .charge-btn:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+}
+
+/* 10.7 性别徽章：还原语义色并升到 Tonal 质感。
+   男 / 女共用 `.gender` 这一个类名，只能靠里面那颗图标的类名（`sic-BDC-male_line` /
+   `sic-BDC-female_line`）区分，所以用 :has()。男色写在 `.gender` 本体上做兜底 ——
+   万一 :has() 不生效，也只是女性被画成蓝色，不会整块丢失。 */
+html[data-bili-m3].bili-elite-space-host .gender {
+  background-color: rgba(194, 231, 255, 0.92) !important;
+  color: #0369a1 !important;
+  border-radius: var(--gm3-radius-pill) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .gender:has(i[class*='female']) {
+  background-color: rgba(255, 217, 226, 0.94) !important;
+  color: #be185d !important;
+}
+
+/* ---------- 11. 空间页动态流：复用动态页那套 M3 卡片 ----------
+   1.2.6 v050。空间页「动态」Tab 里跑的就是 `t.bilibili.com` 那一套 `bili-dyn-*` 组件
+   （实测 `.bili-dyn-item` / `.bili-dyn-card-video` / `.bili-dyn-action` 类名完全一致），
+   所以视觉可以直接对齐 dynamicOptimize.css 的 §3 / §8 / §9。
+
+   **为什么不直接把 dynamicOptimize.css 引进来**：那份样式由 dynamicOptimize.ts 只在
+   `t.bilibili.com` 注入，且开头几节是「整页画布」（`#app` / `.bgc` / `.bg` 的清底），
+   搬到空间页会把空间自己的底色一起刷掉。这里只取卡片那几条，颜色仍读 `--gm3-*`，
+   两边共用同一份令牌，换肤时不会漂。
+
+   空间页与动态页的**结构差异**（实测，别照抄）：
+     · `.bili-dyn-item` 在空间页是 `padding: 0`，内边距在 `.bili-dyn-item__main`
+       （`0 20px 0 88px`，左边 88 是头像栏）→ 这里**不能**再给它加 16/20 的内边距，
+       否则整张卡的内容会右移一倍；
+     · 内嵌视频卡在空间页是横排：封面 `border-radius: 6px 0 0 6px`、正文壳
+       `0 6px 6px 0` 且自带白底 → 外层拉到 12px 后必须把这两个内圆角一起改，
+       正文壳的底色也要让出来，否则中间会留一道白块。 */
+
+/* 11.1 卡片本体：16px 圆角 + 极浅投影（描边本来就是 --line_regular，已被 §1 指到
+   outline-variant，不用重复写）。**不加 overflow: hidden** —— 卡片右上角「更多」是个
+   下拉弹层（`.bili-cascader`），裁掉就点不开了。 */
+html[data-bili-m3].bili-elite-space-host .bili-dyn-item {
+  background-color: var(--gm3-surface-lowest) !important;
+  border-color: var(--gm3-outline-variant) !important;
+  border-radius: var(--gm3-radius-card) !important;
+  box-shadow:
+    0 1px 2px rgba(60, 64, 67, 0.08),
+    0 1px 3px 1px rgba(60, 64, 67, 0.04);
+  transition:
+    box-shadow var(--bili-dur-fast, 160ms) var(--gm3-ease-standard),
+    border-color var(--bili-dur-fast, 160ms) var(--gm3-ease-standard);
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-item:hover {
+  box-shadow:
+    0 2px 6px 2px rgba(60, 64, 67, 0.1),
+    0 1px 2px rgba(60, 64, 67, 0.06);
+}
+
+/* 11.2 内嵌视频 / 直播 / 歌单 / 引用卡：浅蓝灰底 + 12px 圆角 */
+html[data-bili-m3].bili-elite-space-host :is(.bili-dyn-card-video, .bili-dyn-card-live, .bili-dyn-card-medialist, .bili-dyn-card-link-common, .dyn-ugc__wrap, .bili-dyn-content__orig.reference) {
+  background-color: var(--gm3-surface-low) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  border-radius: var(--bili-radius-md, 12px) !important;
+  overflow: hidden;
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-card-video__cover {
+  border-radius: var(--bili-radius-md, 12px) 0 0 var(--bili-radius-md, 12px) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-card-video__body {
+  background-color: transparent !important;
+  border-color: var(--gm3-outline-variant) !important;
+  border-radius: 0 var(--bili-radius-md, 12px) var(--bili-radius-md, 12px) 0 !important;
+}
+
+/* 11.3 底部操作区：一条分隔线 + 三颗等宽居中的胶囊。
+   原版 `padding: 0 20px 0 0` 是为了补右边缘，正文区自己已有 20px —— 一起清成
+   `6px 0 0`，胶囊才能和上方正文左右对齐。
+
+   **卡片内边距**（1.2.6 v051）：空间页的 `.bili-dyn-item` 是 0，内边距全在
+   `.bili-dyn-item__main`（原版 `0 20px 0 88px`，左边 88 给头像栏）。
+   这里只补一个**底 10px** —— 原版底部是 0，操作栏直接贴着卡片底边（实测 1px），
+   而动态页那边靠卡片自身的 16px 内边距撑出 17px，同一套卡片两个极端。
+   现在动态页也改成「卡片 0 内边距 + __main 底 10」（见 dynamicOptimize.css §8），
+   两边彻底对齐：正文 20/88、底部 10、描边 1。 */
+html[data-bili-m3].bili-elite-space-host .bili-dyn-item__main {
+  padding: 0 20px 10px 88px;
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-item__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: auto;
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--gm3-outline-variant);
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-item__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 涟漪宿主（v051）：与动态页 §11 那组属性一字不差 —— 空间页原来只给侧边分类 / 排序 /
+   播放全部装涟漪，卡片里的三颗操作键点了没反应。宿主三件套缺一个涟漪就会画错地方。 */
+html[data-bili-m3].bili-elite-space-host .bili-dyn-action {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: var(--gm3-primary);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--gm3-radius-pill);
+  font-size: 13px;
+  line-height: 1;
+  color: var(--gm3-on-surface-variant);
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--gm3-ease-standard),
+    color var(--bili-dur-fast, 160ms) var(--gm3-ease-standard);
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-action:hover {
+  background-color: var(--gm3-surface-container);
+  color: var(--gm3-on-surface);
+}
+
+/* 已赞 / 已转发：与动态页一样是 Tonal 胶囊（原来只有 B 站原生的蓝字，没有底）。
+   两条必须成对，否则「点赞」会比旁边两颗凭空多一块底色。 */
+html[data-bili-m3].bili-elite-space-host .bili-dyn-action.active {
+  color: var(--gm3-primary);
+  background-color: var(--gm3-primary-container);
+}
+
+/* 点赞 SVGA 特效（v051）：与动态页同一条规则、同一组数值，原因见 dynamicOptimize.css §9。
+   B 站原版 `left: -45px; top: -138px` 是按「104px 宽、左对齐的按钮」调的，
+   胶囊居中之后特效会飞到按钮左边一百多像素。 */
+html[data-bili-m3].bili-elite-space-host .bili-dyn-item__action__svga {
+  left: calc(50% - 69px);
+  top: -147px;
+}
+
+/* 11.4 消灭「蓝字泛滥」：作者名 / 卡片标题回到深炭灰粗体。
+   根因是 §1 把 `--text_link` 指到了 `--gm3-primary`，而 B 站的动态标题色来自
+   `--brand_pink` / `--text_link` —— 一屏下来十几处蓝字，层级全平。
+   **蓝色只留给激活 Tab 指示条与悬停**（悬停那两条写在下面）。
+   注意 `.bili-dyn-title__text` 自带 `transition: 0.2s`（all），换色是渐变的，
+   不是没生效 —— 用 getComputedStyle 验的时候要等过渡走完。 */
+html[data-bili-m3].bili-elite-space-host .bili-dyn-title__text {
+  color: var(--gm3-on-surface) !important;
+  font-weight: 700 !important;
+}
+
+html[data-bili-m3].bili-elite-space-host .bili-dyn-title__text:hover {
+  color: var(--gm3-primary) !important;
+}
+
+html[data-bili-m3].bili-elite-space-host :is(.bili-dyn-card-video__title, .bili-dyn-card-live__title, .bili-dyn-card-medialist__title) {
+  color: var(--gm3-on-surface) !important;
+  font-weight: 700 !important;
+}
+
+/* 正文：只回黑、不加到 700 —— 13px 的中文正文用 700 会糊成一片，反而更难读；
+   层级靠「标题 700 / 正文 500 / 时间与数据 muted」三层拉开。
+   行高与动态页统一成 1.65（那边 §8 一直是这个值，空间页原来漏了，两张卡的行距不一样）。 */
+html[data-bili-m3].bili-elite-space-host :is(.bili-rich-text, .bili-rich-text__content) {
+  color: var(--gm3-on-surface) !important;
+  font-weight: 500 !important;
+  line-height: 1.65 !important;
+}

@@ -42,6 +42,12 @@ export async function getManifest() {
     // 图标：assets/icon-16 / 48 / 128 三档，均为手放文件，pnpm clear 不会删。
     // 想用分尺寸图标就放 assets/icon-16/32/48/128.png 再把这里改成对应路径，
     // 注意文件必须真实存在，否则 Chrome 加载时会报 "Could not load icon"。
+    //
+    // **只能是 png，不能写 .ico**（1.2.7 v004）：Chrome / Edge 的扩展图标解码器不认 ICO，
+    // 写了 `.ico` 会直接加载失败（商店也要求 128×128 PNG）。`assets/icon-*.ico` 那一套
+    // 是给商店后台「上传图标」用的素材，不参与运行。换图标时两边都要更新：
+    // 把新 ico 里的位图导出成同名 png 放进来（这些 ico 都是 PNG 压缩的单帧，
+    // 直接抽 `bytesInRes` 那段就是原图，不用重采样）。
     icons: {
       16: 'assets/icon-16.png',
       48: 'assets/icon-48.png',
@@ -66,6 +72,12 @@ export async function getManifest() {
         js: ['guard.js'],
         run_at: 'document_start',
         world: 'MAIN',
+        // 「动态悬浮窗」里的视频页是**跨源 iframe**，B 站的图片查看器（PhotoSwipe 实例）
+        // 就建在那一帧里 —— §11 要读 `window.pswp` 就必须进到那一帧，否则悬浮窗里的
+        // 评论区图片永远是 B 站原版样式（1.2.6 v005 用户报的）。
+        // guard.js 自己会判帧：只有顶层文档和带 `blie_embed` 的那一帧干活，
+        // B 站自己的其它 iframe（广告 / 登录框 / 播放器）第一行就 return。
+        all_frames: true,
       },
       {
         matches: SITES.bilibili,

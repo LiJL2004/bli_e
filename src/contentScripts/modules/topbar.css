@@ -7,8 +7,6 @@
  *   - html.bili-elite-home-only 「首页优化」——仅首页去掉大图横幅 / 分类栏，
  *     并屏蔽视频卡片悬停时浮出的「稍后再看」按钮
  *   - html.bili-elite-glass         「顶栏材质」——顶栏毛玻璃开关
- *   - html.bili-elite-searchbox-glass    「搜索框材质」——搜索框毛玻璃开关
- *   - html.bili-elite-searchpanel-glass  「搜索面板材质」——搜索历史 / 热搜面板毛玻璃开关
  *   - html.bili-elite-searchpanel-opt    「搜索面板优化」——搜索历史 / 热搜面板改版样式与弹出 / 收回动画
  *   - html.bili-elite-preload            「首页预加载」——把首页加载哨兵上抬，提前取回下一批推荐
  *   - html.bili-elite-rail-compact      「播放页右栏留白收起」——摘掉右栏那块空白占位（1.1.6 v011 起常开）
@@ -17,8 +15,6 @@
  *   卡片悬停变灰（「卡片确认」）没有开关、常开，不挂类名（见 §12.3）。
  * 以下 CSS 变量由脚本写入 <html> 的行内样式（各材质独立，设置面板滑块控制）：
  *   - --bili-topbar-blur / --bili-topbar-tint            顶栏模糊 / 白色遮罩(0–1)
- *   - --bili-searchbox-blur / --bili-searchbox-tint       搜索框模糊 / 白色遮罩(0–1)
- *   - --bili-searchpanel-blur / --bili-searchpanel-tint   搜索面板模糊 / 白色遮罩(0–1)
  *   - --bili-topbar-arrow  「首页 ∨」下拉箭头的 SVG 遮罩
  */
 
@@ -37,6 +33,54 @@ html.bili-elite-tb-on #bili-elite-logo {
 /* 搜索页那条滚动后才出现的吸顶搜索条：自绘顶栏自带搜索框，这条再露出来就是两条 */
 html.bili-elite-tb-on .search-fixed-header {
   display: none !important;
+}
+
+/* 1.0.1 搜索页的画布底色 —— 和自绘顶栏同一个值（1.2.6 v039）。
+   为什么必须写在**这里**（跟着顶栏，而不是跟着「搜索页优化」开关）：
+   顶栏是 document_start 就画出来的，而 B 站搜索页的底色是纯白（`#app{background:var(--bg1)}`，
+   日间 `--bg1` = `--Wh0` = #fff），自绘顶栏（#f8f9fa）压上去，顶栏底边就比内容区深一档，
+   页面一打开就能看见「顶栏下面闪一下 / 一条别的颜色」。
+   v036 把这条规则放进了 searchOptimize.css —— 那份样式跟着 `bili-elite-search-only` 这个
+   **全站都挂**的根类走，于是 `:is(body, #app)` 把动态页（`dynamicOptimize.css` 铺的
+   #f0f4f9 画布）也一起刷成了 #f8f9fa：动态页 `main` 从 y=72 才开始，64~72 这 8px 露出
+   的正是 #app 的底色，顶栏下面就是那条灰带。
+   所以这里换成「只认主机」的 `bili-elite-search-page`（topbarOptimize.ts 在
+   document_start 按 hostname 挂，与任何开关无关），并且把 `<html>` 一起刷 ——
+   解析期 body 还没出来，画布是 html 那一层，只刷 body 会先白一帧。
+   夜间不接管：B 站自己的深色底已经对了。
+
+   v059：门从 `bili-elite-tb-on` 换成 `:not(.bili-elite-tb-off)`。
+   `bili-elite-tb-on` 要等 storage 读回来（异步）才挂，而 M3 已经把这个站的 `--bg1` 接管成
+   #F0F4F9 —— 那段空窗里搜索页先按 #F0F4F9 画一帧，类挂上后才翻成 #f8f9fa。从动态页
+   （画布就是 #F0F4F9）点搜索进来，看到的就是「先一层深底、再变浅」。反向类在
+   document_start 时还没挂，规则**首帧就生效**；用户真的关掉顶栏时才由 selfTopbar.ts 挂上。 */
+html.bili-elite-search-page:not(.bili-elite-tb-off):not(.bili-elite-night),
+html.bili-elite-search-page:not(.bili-elite-tb-off):not(.bili-elite-night) :is(body, #app) {
+  background-color: #f8f9fa !important;
+}
+
+/* 1.0.2 搜索页的卡片底也要跟着画布（1.2.6 v040）。
+   上面把画布从 #fff 换成了 #f8f9fa，可**卡片自己的白底不归画布管**：
+   B 站给搜索页写的是 `.bili-video-card__wrap { background-color: var(--bg1) }`
+   （日间 --bg1 = #fff），于是每张卡都是「浅灰画布上的一块纯白板」——
+   缩略图下面那截（标题 / UP 主）尤其明显，用户截图逐点取色：卡片 255,255,255、
+   画布 248,249,250。整页只有这一层用了 --bg1（B 站搜索页样式表里搜过），
+   所以放掉它一处就够。
+
+   放成 transparent 而不是写死 #f8f9fa：画布归画布、卡片归卡片，
+   以后画布换色（夜间 / 别的页面）卡片自动跟着，不用再配一份。
+
+   **选择器必须用 :where() 把权重压在 (0,3,0)**：悬停衬底那条
+   （§12.3，`… .bili-video-card:hover > .bili-video-card__wrap`）是 (0,5,1)，
+   这里要是把门（`bili-elite-tb-on` / `:not(.bili-elite-night)`）全写进选择器，
+   权重就到 (0,7,1)，会反过来压住悬停那层灰 —— 卡片再也变不了灰。
+   :where() 里的条件只当开关用，不参与权重；它仍要压过 B 站自己的 (0,2,0)。
+   门照抄上面那条画布规则（顶栏开 + 搜索页 + 非夜间），再补一个 `:not(.bili_dark)`：
+   画布是白的（顶栏没开 / 夜间 / B 站自带深色）时卡片本来就该有自己的底，
+   掀掉它只会让深色主题下的浅字没底。 */
+:where(html.bili-elite-search-page:not(.bili-elite-tb-off):not(.bili-elite-night):not(.bili_dark))
+  .search-page .video-list .bili-video-card__wrap {
+  background-color: transparent;
 }
 
 /* 1. 顶栏常驻 fixed，禁用滑入动画（消除下滑闪现 / 闪烁） */
@@ -105,13 +149,22 @@ html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__item:not(.
 html.bili-elite-home-opt .bili-header .bili-header__bar .left-entry__item-trigger:hover,
 html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__item:not(.right-upload-entry):hover,
 html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__item:not(.right-upload-entry):hover .trigger-text {
-  color: #00aeec !important;
+  color: var(--gm3-primary) !important;
 }
-/* 投稿按钮还原为原版白色文字 / 图标 */
+/* 投稿按钮（原生顶栏）：1.2.6 v047 起跟自绘顶栏那颗一致 —— Tonal 胶囊，
+   Primary Container 底 + on-primary-container 字。原版是品牌粉实心块，白字在
+   浅蓝容器上读不出来，所以文字色也要一起改。 */
+html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__main .right-upload-entry {
+  background-color: var(--gm3-primary-container) !important;
+  border-radius: var(--gm3-radius-pill, 9999px) !important;
+}
 html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__main .right-upload-entry,
 html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__main .right-upload-entry .trigger-text,
 html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__main .right-upload-entry .trigger-icon {
-  color: #fff !important;
+  color: var(--gm3-on-primary-container) !important;
+}
+html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__main .right-upload-entry:hover {
+  background-color: var(--gm3-secondary-container) !important;
 }
 
 /* 2.1 右侧图标区行高统一：
@@ -139,7 +192,7 @@ html.bili-elite-home-opt .bili-header .bili-header__bar .right-entry__main .righ
    两个必须注意的点：
      1) 只能挂在 trigger 这一层。父层 .left-entry__item / .right-entry__item 实际是
         `.v-popover-wrap`，右侧那些悬停浮层（消息 / 动态 / 收藏 / 历史 / 头像）就装在
-        它里面；filter 会建立「背景根」，浮层的毛玻璃会当场失效（§7.2 那条的成因）。
+        它里面；filter 会建立「背景根」，浮层里任何 backdrop-filter 都会当场失效。
      2) logo 的光晕必须挂在 <a> 上（见下面那条注释），不能挂在 .bili-elite-logo__mark 上。
    颜色抽成 --bili-glow（rgb 三元组），夜间由 night.css 换成 #6fb0ff，和夜间强调色统一。 */
 html.bili-elite-home-opt {
@@ -194,8 +247,8 @@ html.bili-elite-home-opt #bili-elite-logo:hover {
 /* 4. 搜索栏绝对居中（不受左右导航宽度变化影响）
    这里刻意不用 transform 居中：.center-search-container 是搜索框 / 搜索面板的
    祖先，一旦它有 transform，就会成为「背景根（backdrop root）」，使后代的
-   backdrop-filter 只取到容器内部那点内容 → 「搜索框材质 / 搜索面板材质」的模糊
-   完全失效。改用 inset:0 + 固定宽高 + margin:auto（与 transform 居中效果等价）。 */
+   backdrop-filter 全部失效（顶栏材质那套模糊踩过这个坑）。
+   改用 inset:0 + 固定宽高 + margin:auto（与 transform 居中效果等价）。 */
 html.bili-elite-home-opt .bili-header .bili-header__bar .center-search-container {
   position: absolute !important;
   inset: 0 !important;
@@ -267,9 +320,9 @@ html.bili-elite-home-only .watchlater-pip-button-inner-wrap {
    所以「stats 的直接子元素是 text」只会命中广告卡。
    **别写成 `:has(.bili-video-card__stats--text)`** —— 那样每张卡都命中，整页都会被摘掉。
    display:none 之后栅格自动回填，不留空洞。 */
-html.bili-elite-home-only .recommended-container_floor-aside .container > .floor-single-card,
-html.bili-elite-home-only .recommended-container_floor-aside .container > .bili-live-card,
-html.bili-elite-home-only .recommended-container_floor-aside .container > *:not(.load-more-anchor):has(.bili-video-card__stats > .bili-video-card__stats--text) {
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .floor-single-card,
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .bili-live-card,
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor):has(.bili-video-card__stats > .bili-video-card__stats--text) {
   display: none !important;
 }
 
@@ -292,12 +345,12 @@ html.bili-elite-home-only .recommended-container_floor-aside .container > *:not(
       这里把第 8 个子项起统一成 24px（与大多数行一致）：整行对齐，也不可能再错位。
    2) `.floor-single-card:first-of-type { margin-top: 40px }` 随楼层卡一起失效，
       统一成 24px 后无需单独处理。 */
-html.bili-elite-home-only .recommended-container_floor-aside .container > .feed-card:empty,
-html.bili-elite-home-only .recommended-container_floor-aside .container > .bili-feed-card:empty,
-html.bili-elite-home-only .recommended-container_floor-aside .container > .feed-card:has(> .bili-feed-card:empty) {
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .feed-card:empty,
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .bili-feed-card:empty,
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .feed-card:has(> .bili-feed-card:empty) {
   display: none !important;
 }
-html.bili-elite-home-only .recommended-container_floor-aside .container > *:nth-of-type(n+8) {
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:nth-of-type(n+8) {
   margin-top: 24px !important;
 }
 
@@ -314,10 +367,10 @@ html.bili-elite-home-only .bili-feed4-layout {
    注意 B 站给 `.container > *:nth-of-type(n+8)` 的 40px 行距是按「轮播占住第 1 格」
    算出来的：轮播一去掉，后面卡片的序号整体前移一位，§5.3 那条 24px 归一化也跟着错位。
    所以这里顺手把轮播之后所有子项的 margin-top 压平，行距统一交给栅格自己的 20px gap。 */
-html.bili-elite-home-only .recommended-container_floor-aside .container > .recommended-swipe {
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .recommended-swipe {
   display: none !important;
 }
-html.bili-elite-home-only .recommended-container_floor-aside .container > *:nth-of-type(n+2) {
+html.bili-elite-home-only :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:nth-of-type(n+2) {
   margin-top: 0 !important;
 }
 
@@ -343,7 +396,7 @@ html.bili-elite-home-only .recommended-container_floor-aside .container > *:nth-
 #bili-elite-logo .bili-elite-logo__mark {
   width: 76px;
   height: 34px;
-  background-color: #00aeec;
+  background-color: var(--gm3-primary);
   -webkit-mask: var(--bili-wordmark-mask) no-repeat center / contain;
   mask: var(--bili-wordmark-mask) no-repeat center / contain;
 }
@@ -391,11 +444,10 @@ html.bili-elite-home-opt .bili-header .left-entry .left-entry-main > .home-page-
   box-shadow: 0 0 30px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   /* 淡入挂在卡片上，不能挂在外层 #bili-elite-home-panel 上。
-     原因（实测，别再改回去）：外层一旦 opacity < 1 就成了「背景根」，卡片上的
-     backdrop-filter 只能采到背景根内部（也就是空的），整段淡入期间毛玻璃是
-     **没有模糊**的，到 opacity 归 1 的那一帧才突然糊上 —— 看起来就是
-     「原版材质 → 高级材质」闪一下。卡片自己的 opacity 不影响它自己的
-     backdrop-filter，所以挂在这里既保留淡入又不闪。 */
+     原因（实测，别再改回去）：外层一旦 opacity < 1 就成了「背景根」，后代上的
+     backdrop-filter 只能采到背景根内部（也就是空的）—— 任何挂在里面的模糊都会
+     在整段淡入期间失效，到 opacity 归 1 的那一帧才突然糊上。卡片自己的 opacity
+     不影响它自己的 backdrop-filter，所以挂在这里既保留淡入、以后再加材质也不闪。 */
   opacity: 0;
   transition: opacity var(--bili-dur-base) var(--bili-ease);
 }
@@ -436,7 +488,7 @@ html.bili-elite-home-opt .bili-header .left-entry .left-entry-main > .home-page-
 }
 #bili-elite-home-panel .channel-panel__item:hover {
   background-color: #f1f2f3;
-  color: #00aeec;
+  color: var(--gm3-primary);
 }
 #bili-elite-home-panel .navigation-channel-icon {
   width: 24px;
@@ -450,182 +502,9 @@ html.bili-elite-home-opt .bili-header .left-entry .left-entry-main > .home-page-
   color: inherit;
 }
 
-/* 7.1 「触发面板材质」（高级材质）：把自绘频道面板的白色底板换成毛玻璃。
-   描边是 1px 半透明白（跟着 --bili-homepanel-tint 走），跟搜索面板同一套写法。
-   模糊 / 遮罩走 --bili-homepanel-blur / -tint，默认值与「搜索面板材质」一致
-   （38px / 61%）。卡片和内层 .bili-header-channel-panel 各有一层不透明白底，
-   两层都要透明化，否则毛玻璃被盖住。 */
-html.bili-elite-homepanel-glass #bili-elite-home-panel .bili-elite-panel-card {
-  background-color: rgba(255, 255, 255, var(--bili-homepanel-tint, 0.61)) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, calc(var(--bili-homepanel-tint, 0.61) * 0.12)) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(190%) brightness(1.06) !important;
-  backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(190%) brightness(1.06) !important;
-  border: 1px solid rgba(255, 255, 255, calc(var(--bili-homepanel-tint, 0.61) * 0.7)) !important;
-  box-shadow:
-    0 18px 44px rgba(20, 22, 30, calc(var(--bili-homepanel-tint, 0.61) * 0.27)),
-    0 4px 12px rgba(20, 22, 30, calc(var(--bili-homepanel-tint, 0.61) * 0.12)) !important;
-}
-html.bili-elite-homepanel-glass #bili-elite-home-panel .bili-header-channel-panel {
-  background: transparent !important;
-}
-/* 条目悬停底换成半透明灰，避免毛玻璃上出现不透明白块 */
-html.bili-elite-homepanel-glass #bili-elite-home-panel .channel-panel__item:hover {
-  background-color: rgba(120, 120, 128, 0.12) !important;
-}
-
-/* 7.2 右侧「头像 / 消息 / 动态 / 收藏 / 历史」的悬停浮层走同一套材质。
-   结构：.v-popover（透明定位层）> .v-popover-content（白卡片，圆角 8、细描边、投影）。
-   实测把 backdrop-filter 加在 .v-popover-content 上能正常采到页面内容
-   （外层 .v-popover 的 transform 不阻断），所以直接换掉那张白卡片的底。
-   内层直接子元素（.login-panel-popover / .right-entry__item-unlogin-panel 之类）
-   都是纯容器，一并透明化，免得白底把毛玻璃挡住。 */
-html.bili-elite-homepanel-glass .bili-header .v-popover .v-popover-content {
-  background-color: rgba(255, 255, 255, var(--bili-homepanel-tint, 0.61)) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, calc(var(--bili-homepanel-tint, 0.61) * 0.12)) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(190%) brightness(1.06) !important;
-  backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(190%) brightness(1.06) !important;
-  border: 1px solid rgba(255, 255, 255, calc(var(--bili-homepanel-tint, 0.61) * 0.7)) !important;
-  box-shadow:
-    0 18px 44px rgba(20, 22, 30, calc(var(--bili-homepanel-tint, 0.61) * 0.27)),
-    0 4px 12px rgba(20, 22, 30, calc(var(--bili-homepanel-tint, 0.61) * 0.12)) !important;
-}
-html.bili-elite-homepanel-glass .bili-header .v-popover .v-popover-content > * {
-  background-color: transparent !important;
-}
-
-/* 7.3 浮层的入场动画要「挪一层」——这是「前几帧很闪、不整体」的根因。
-   B 站用的是 Vue 过渡类（.v-popover_bottom-enter-from / -enter-active / -enter-to，
-   时长 300ms，实测），动的是**外层 .v-popover** 的 opacity 0→1 和 translateY(-5px→0)。
-   而外层正是 .v-popover-content 的祖先：祖先 opacity<1 就成了「背景根」，卡片的
-   backdrop-filter 只能采到背景根内部（空的）—— 整段 300ms 里玻璃**一点模糊都没有**，
-   到 opacity 归 1 的最后一帧才「啪」地糊上。300ms 的窗口比设置面板那 180ms 长得多，
-   所以这里看着格外闪。
-   处理：外层的 opacity 钉死为 1（位移保留，滑动还在），把淡入挪到卡片自己身上 ——
-   元素自己的 opacity 不影响自己的 backdrop-filter，模糊从第一帧就是对的。
-   过渡名不写死成 bottom：用 [class*="-enter-from"] 兼容 top / 其它方向。 */
-/* 只在过渡进行中把外层的 opacity 钉成 1 —— 不去碰静止态的 opacity，
-   万一某个浮层是用 opacity 而不是 display 收起来的，也不会被这条规则弄成常显。 */
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-enter-from"],
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-leave-from"],
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-leave-active"],
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-leave-to"] {
-  opacity: 1 !important;
-}
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-enter-from"] .v-popover-content {
-  opacity: 0;
-}
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-enter-active"] .v-popover-content {
-  /* 时长和曲线都跟 B 站那条 transition: all 0.3s 对齐（默认 ease）——
-     位移在外层、淡入在卡片上，两条曲线一致，滑动和显影才是「一起」的 */
-  transition: opacity 0.3s ease;
-}
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-leave-active"] .v-popover-content {
-  transition: opacity var(--bili-dur-base) var(--bili-ease);
-}
-html.bili-elite-homepanel-glass .bili-header .v-popover[class*="-leave-to"] .v-popover-content {
-  opacity: 0;
-}
-
-/* 7.4 动态浮层里「最新动态 / 历史动态」两块白底（只在高级材质下看得见）。
-   B 站的做法是：`.split-line` 用一条绝对定位、铺满整行的 1px 线当分隔线，再把
-   `.history-tip` 的底设成 `--bg1_float`（亮色下就是纯白）盖住中间那段 —— 于是文字
-   两侧各留 10px 白边。白卡片上看不出来，毛玻璃上就是两块白板，也就是用户说的白边。
-   （DOM 实测：`div.split-line > div.history-tip`，B 站规则带 `data-v-1a800a8c`，
-   这里不写死那个 hash，只按 `.dynamic-all` 这个稳定的作用域前缀来挂。）
-   处理：白底去掉，分隔线改成「两侧各一段」—— `::before` 从绝对定位改回普通流
-   （flex:1 撑开），再补一条对称的 `::after`，中间那段自然让给文字。
-   两处必须一起改：只去白底不拆线，线会从文字中间穿过去。 */
-html.bili-elite-homepanel-glass .dynamic-all .history-tip {
-  background: transparent !important;
-}
-html.bili-elite-homepanel-glass .dynamic-all .split-line::before {
-  position: static !important;
-  width: auto !important;
-  flex: 1 1 auto;
-  margin-right: 10px;
-  border-top: 1px solid var(--line_regular, #e3e5e7);
-}
-html.bili-elite-homepanel-glass .dynamic-all .split-line::after {
-  content: '';
-  flex: 1 1 auto;
-  margin-left: 10px;
-  border-top: 1px solid var(--line_regular, #e3e5e7);
-}
-
-/* 7.5 首页 / 搜索页卡片右下角「⋮」的悬停菜单（内容不感兴趣 / 不想看此UP主）。
-   它不在卡片里 —— 实测挂在 body 下（2026-10-23），三层结构：
-     .vui_popover.vui_popover-is-bottom-end                  绝对定位 + transform 摆位
-       .vui_popover-content.bili-video-card__info--popover   白卡片（B 站把 padding 清成 0）
-         .bili-video-card__info--no-interest-panel           又一层白底 + 12px 圆角
-   两层白底都得透明化，否则毛玻璃被整块盖住。直播卡是同一套结构，只是类名换成
-   .bili-live-card__info--popover / __no-interest-panel，一并处理。
-   模糊 / 遮罩沿用「触发面板」那一组变量 —— 它和频道面板、右侧浮层属于同一块材质、
-   同一个开关，高级材质里不给它单独一行滑块。 */
-html.bili-elite-homepanel-glass .vui_popover-content.bili-video-card__info--popover,
-html.bili-elite-homepanel-glass .vui_popover-content.bili-live-card__info--popover {
-  background-color: rgba(255, 255, 255, var(--bili-homepanel-tint, 0.61)) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, calc(var(--bili-homepanel-tint, 0.61) * 0.12)) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(190%) brightness(1.06) !important;
-  backdrop-filter: blur(var(--bili-homepanel-blur, 38px)) saturate(190%) brightness(1.06) !important;
-  border: 1px solid rgba(255, 255, 255, calc(var(--bili-homepanel-tint, 0.61) * 0.7)) !important;
-  box-shadow:
-    0 18px 44px rgba(20, 22, 30, calc(var(--bili-homepanel-tint, 0.61) * 0.27)),
-    0 4px 12px rgba(20, 22, 30, calc(var(--bili-homepanel-tint, 0.61) * 0.12)) !important;
-}
-/* 内层那层白底：视频卡那版只有底色，直播卡那版还带描边和投影，一起清掉 */
-html.bili-elite-homepanel-glass .bili-video-card__info--no-interest-panel,
-html.bili-elite-homepanel-glass .bili-live-card__info--no-interest-panel {
-  background-color: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-}
-/* 条目：直播卡那版每个条目自带一层白底（background-color: var(--bg1_float)），
-   不透明就还是一块白板；悬停底换半透明灰，和频道面板条目同一套。 */
-html.bili-elite-homepanel-glass .bili-video-card__info--no-interest-panel--item,
-html.bili-elite-homepanel-glass .bili-live-card__info--no-interest-panel--item {
-  background-color: transparent !important;
-}
-html.bili-elite-homepanel-glass .bili-video-card__info--no-interest-panel--item:hover,
-html.bili-elite-homepanel-glass .bili-live-card__info--no-interest-panel--item:hover {
-  background-color: rgba(120, 120, 128, 0.12) !important;
-}
-
-/* 7.6 这个菜单的入场淡入也要「挪一层」——和 §7.3 同一个坑，但组件不同。
-   .vui_popover 自带 `transition: opacity .3s`，Vue 过渡类
-   .vui_popover_bottom-end-enter-from 把**外层**的 opacity 从 0 拉到 1（实测 300ms）。
-   祖先 opacity<1 就成了背景根 → 这 300ms 里玻璃一点模糊都没有，最后一帧才「啪」地
-   糊上。处理：外层的 opacity 钉成 1（位移在 transform 上，不动它），淡入挪到
-   .vui_popover-content 自己身上 —— 元素自己的 opacity 不影响自己的 backdrop-filter。
-   只挑「装着卡片菜单的 popover」：全站 tooltip 也是 .vui_popover，一起改的话它们的
-   淡出会变成硬切。 */
-html.bili-elite-homepanel-glass .vui_popover:has(> .bili-video-card__info--popover)[class*="-enter-from"],
-html.bili-elite-homepanel-glass .vui_popover:has(> .bili-video-card__info--popover)[class*="-leave"],
-html.bili-elite-homepanel-glass .vui_popover:has(> .bili-live-card__info--popover)[class*="-enter-from"],
-html.bili-elite-homepanel-glass .vui_popover:has(> .bili-live-card__info--popover)[class*="-leave"] {
-  opacity: 1 !important;
-}
-html.bili-elite-homepanel-glass .vui_popover-content.bili-video-card__info--popover,
-html.bili-elite-homepanel-glass .vui_popover-content.bili-live-card__info--popover {
-  /* 时长和曲线跟 B 站那条 transition: opacity .3s（默认 ease）对齐 */
-  transition: opacity 0.3s ease;
-}
-html.bili-elite-homepanel-glass .vui_popover[class*="-enter-from"] > .bili-video-card__info--popover,
-html.bili-elite-homepanel-glass .vui_popover[class*="-enter-from"] > .bili-live-card__info--popover {
-  opacity: 0;
-}
-html.bili-elite-homepanel-glass .vui_popover[class*="-leave-to"] > .bili-video-card__info--popover,
-html.bili-elite-homepanel-glass .vui_popover[class*="-leave-to"] > .bili-live-card__info--popover {
-  opacity: 0;
-}
-
-/* 7.7 「刚刚在其他设备上播放」卡片的指示箭头（2026-10-24 反馈的白菱形）。
-   B 站用 .continuous-history-card::after 画了一个 15×15、rotate(45deg) 的方块，
-   top:-8px 顶在卡片上沿，底色是 --bg1_float（亮色下纯白）。
-   白卡片上看不出来，换成毛玻璃后卡片透明了、这块还是白的 → 悬空一个白菱形。
-   卡片位置本来就贴着「历史」，箭头没有信息量，直接去掉。 */
-html.bili-elite-homepanel-glass .bili-header .v-popover .continuous-history-card::after {
-  display: none !important;
-}
+/* 7.1~7.7（「触发面板材质」：自绘频道面板 / 右侧头像·消息·动态·收藏·历史浮层 /
+   卡片「⋮」菜单 / 「刚刚在其他设备上播放」箭头）1.2.6 v041 整项删除（用户要求）——
+   这些浮层固定用 B 站原版的实底卡片。 */
 
 /* ===== 搜索页：把搜索框并入顶栏中央，分类栏上提到顶栏下方 ===== */
 /* 搜索页自带一个页面级搜索框（.search-input），滚动后 B 站还会把它变形成一条
@@ -658,50 +537,11 @@ html.bili-elite-home-opt:has(.search-layout) .search-tabs {
    原生顶栏那一套（.bili-header__bar / .fixed-header 的毛玻璃与渐变）已经删掉：
    关掉「顶栏优化」就是 B 站原版，材质不该再往原生树上挂东西。 */
 
-/* ===== 8. 搜索框材质：顶栏中央的搜索框换成毛玻璃 ===== */
-/* 搜索框本体是 .center-search__bar 内的 #nav-searchform（高 40px、圆角 8px）。
-   焦点态下 B 站会再盖一层不透明白（#nav-searchform::before），并给
-   .nav-search-content / .nav-search-input 各填一层灰底；这些都要中和掉，
-   否则会把毛玻璃挡住。模糊 / 遮罩分别走 --bili-searchbox-blur / -tint，
-   遮罩为 0 时连同发丝描边与投影一起淡出。 */
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar #nav-searchform {
-  background-color: rgba(255, 255, 255, var(--bili-searchbox-tint, 0.62)) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, calc(var(--bili-searchbox-tint, 0.62) * 0.2)) 0%, rgba(255, 255, 255, 0) 62%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-searchbox-blur, 20px)) saturate(190%) brightness(1.08) !important;
-  backdrop-filter: blur(var(--bili-searchbox-blur, 20px)) saturate(190%) brightness(1.08) !important;
-  border: 0.5px solid rgba(0, 0, 0, calc(var(--bili-searchbox-tint, 0.62) * 0.1)) !important;
-  box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, calc(var(--bili-searchbox-tint, 0.62) * 1.2)),
-    0 2px 10px rgba(20, 22, 30, calc(var(--bili-searchbox-tint, 0.62) * 0.12)) !important;
-  opacity: 1 !important;
-}
-/* 聚焦时搜索框与弹出面板上下相接：把底角也改成直角，避免衔接处出现缺口
-   （B 站原本靠一层白色 :before 盖住这个缺口，这里已被我们中和掉） */
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar #nav-searchform.is-focus,
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar #nav-searchform.is-actived {
-  border-bottom-left-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-}
-/* 焦点态的白色覆盖层 / 灰色填充 —— 全部透明化，露出毛玻璃 */
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar #nav-searchform::before {
-  background: transparent !important;
-  opacity: 0 !important;
-}
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar .nav-search-content,
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar #nav-searchform.is-actived .nav-search-content,
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar #nav-searchform.is-focus .nav-search-content {
-  background-color: transparent !important;
-}
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar .nav-search-content .nav-search-input:focus,
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar .nav-search-content .nav-search-input:active {
-  background-color: transparent !important;
-}
-/* 聚焦时 B 站给整条搜索框加一圈固定投影，换成随遮罩淡出的玻璃投影 */
-html.bili-elite-searchbox-glass .bili-header .center-search-container .center-search__bar.is-focus {
-  box-shadow: 0 8px 24px rgba(20, 22, 30, calc(var(--bili-searchbox-tint, 0.62) * 0.16)) !important;
-}
+/* ===== 8. 搜索框材质 =====
+   1.2.6 v041 整项删除（用户要求）：搜索框不再是可选材质，固定用 B 站原版外观。
+   段号留着，免得 §9 之后的对不上。 */
 
-/* ===== 9. 搜索面板：改版样式 + 弹出 / 收回动画 + 毛玻璃 ===== */
+/* ===== 9. 搜索面板：改版样式 + 弹出 / 收回动画 ===== */
 /* 点击搜索框弹出的「搜索历史 / 热搜」面板。.nav-search-panel 与 .search-panel
    是同一个元素：前者负责定位（top:100%），后者是白色底板。 */
 
@@ -747,7 +587,7 @@ html.bili-elite-searchpanel-opt .bili-header .center-search-container .center-se
 }
 
 /* 面板与搜索框分离后，搜索框保留完整外观：B 站聚焦态本来会去掉下边框、把搜索框
-   和面板连成一体（「搜索框材质」还会把下角改成直角），这里把下边框 / 下圆角补回来 */
+   和面板连成一体，这里把下边框 / 下圆角补回来 */
 html.bili-elite-searchpanel-opt .bili-header .center-search-container .center-search__bar #nav-searchform.is-focus,
 html.bili-elite-searchpanel-opt .bili-header .center-search-container .center-search__bar #nav-searchform.is-actived {
   border-bottom: 1px solid var(--line_regular, #e3e5e7);
@@ -778,7 +618,7 @@ html.bili-elite-searchpanel-opt .bili-header .search-panel .header .clear {
   transition: color var(--bili-dur-base) var(--bili-ease);
 }
 html.bili-elite-searchpanel-opt .bili-header .search-panel .header .clear:hover {
-  color: #00aeec;
+  color: var(--gm3-primary);
 }
 
 /* 搜索历史：换成大圆角的药丸状标签。
@@ -835,7 +675,7 @@ html.bili-elite-searchpanel-opt .bili-header .histories .history-item {
 html.bili-elite-searchpanel-opt .bili-header .histories .history-item:hover,
 html.bili-elite-searchpanel-opt .bili-header .histories .history-item:focus {
   background: #e3e5e7;
-  color: #00aeec;
+  color: var(--gm3-primary);
 }
 html.bili-elite-searchpanel-opt .bili-header .histories .history-item .history-text {
   max-width: 160px;
@@ -857,32 +697,6 @@ html.bili-elite-searchpanel-opt .bili-header .trending-item.active,
 html.bili-elite-searchpanel-opt .bili-header .trending-item:hover,
 html.bili-elite-searchpanel-opt .bili-header .trending-item:focus {
   background: #f1f2f3;
-}
-
-/* 9.2 「搜索面板材质」（高级材质）：把白色底板换成毛玻璃 */
-html.bili-elite-searchpanel-glass .bili-header .search-panel {
-  background-color: rgba(255, 255, 255, var(--bili-searchpanel-tint, 0.76)) !important;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, calc(var(--bili-searchpanel-tint, 0.76) * 0.12)) 0%, rgba(255, 255, 255, 0) 70%) !important;
-  -webkit-backdrop-filter: blur(var(--bili-searchpanel-blur, 30px)) saturate(190%) brightness(1.06) !important;
-  backdrop-filter: blur(var(--bili-searchpanel-blur, 30px)) saturate(190%) brightness(1.06) !important;
-  border: 1px solid rgba(255, 255, 255, calc(var(--bili-searchpanel-tint, 0.76) * 0.7)) !important;
-  border-top: none !important;
-  box-shadow:
-    0 18px 44px rgba(20, 22, 30, calc(var(--bili-searchpanel-tint, 0.76) * 0.27)),
-    0 4px 12px rgba(20, 22, 30, calc(var(--bili-searchpanel-tint, 0.76) * 0.12)) !important;
-}
-/* 面板内的热搜 / 历史条目换成半透明底，避免在毛玻璃上出现不透明白块 */
-html.bili-elite-searchpanel-glass .bili-header .trending-item.active,
-html.bili-elite-searchpanel-glass .bili-header .trending-item:hover,
-html.bili-elite-searchpanel-glass .bili-header .trending-item:focus {
-  background: rgba(120, 120, 128, 0.12) !important;
-}
-html.bili-elite-searchpanel-glass .bili-header .histories .history-item {
-  background: rgba(120, 120, 128, 0.1) !important;
-}
-/* 搜索面板优化下，面板与搜索框分离，顶边同样要保留描边（B 站默认是 border-top:none） */
-html.bili-elite-searchpanel-glass.bili-elite-searchpanel-opt .bili-header .search-panel {
-  border-top: 1px solid rgba(255, 255, 255, calc(var(--bili-searchpanel-tint, 0.76) * 0.7)) !important;
 }
 
 /* ===== 10. 播放页右栏留白收起 ===== */
@@ -922,10 +736,10 @@ html.bili-elite-notice-compact .adblock-tips {
    等量的反向位移**：哨兵自己的矩形被抬高、判据提前命中，而骨架仍然渲染在原位 ——
    观感完全不变，也不会因为「把内容藏掉」而在栅格里多出一个空格子。
    注意用 transform 而不是 margin：margin 会改变布局、连带改掉判据依赖的矩形。 */
-html.bili-elite-preload .recommended-container_floor-aside .load-more-anchor {
+html.bili-elite-preload :is(.recommended-container_floor-aside, .recommended-container_overseas) .load-more-anchor {
   transform: translateY(calc(-1 * var(--bili-preload-dist, 80vh)));
 }
-html.bili-elite-preload .recommended-container_floor-aside .load-more-anchor > * {
+html.bili-elite-preload :is(.recommended-container_floor-aside, .recommended-container_overseas) .load-more-anchor > * {
   transform: translateY(var(--bili-preload-dist, 80vh));
 }
 
@@ -976,7 +790,7 @@ html.bili-elite-preload .recommended-container_floor-aside .load-more-anchor > *
    首页那张卡的「格子」就是卡片本身（`.container > *`），所以三个页面的规则能并成一条。
    过渡照抄 BewlyCat：background-color + box-shadow 两条、0.2s ease，两个属性同步插值，
    进出悬停不会有「先变灰再长出一圈」的时序差。 */
-html .recommended-container_floor-aside .container > *:not(.load-more-anchor),
+html :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor),
 html .search-page .video-list .bili-video-card,
 html .recommend-list-v1 .video-page-card-small {
   --bili-card-radius: 12px;
@@ -1027,7 +841,7 @@ html .search-page .video-list .bili-video-card__wrap {
    视频页右栏：卡片里没有骨架格，不需要排；行距 12px，所以衬底只外扩 4px。
    搜索页：衬底在 __wrap 上（见文件头说明）；外扩是 0，
    所以只需要那层向外延展的投影，不用再给卡片本体铺色。 */
-html .recommended-container_floor-aside .container > *:not(.load-more-anchor):not(:has(.bili-video-card__skeleton:not(.hide))):not(:has(.floor-skeleton)):not(:has(.bili-live-card__skeleton:not(.hide))):hover,
+html :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor):not(:has(.bili-video-card__skeleton:not(.hide))):not(:has(.floor-skeleton)):not(:has(.bili-live-card__skeleton:not(.hide))):hover,
 html .recommend-list-v1 .video-page-card-small:hover {
   background-color: var(--bili-card-fill, rgb(131 131 145 / 30%));
   box-shadow: 0 0 0 var(--bili-card-spread, 6px) var(--bili-card-fill, rgb(131 131 145 / 30%));
@@ -1042,7 +856,7 @@ html .search-page .video-list .bili-video-card:hover {
 }
 /* 按下态：BewlyCat 的 --bew-fill-3。卡片按下时的那一下比悬停再深一档，
    点下去有回执；`:active` 不需要额外过渡，0.2s 本来就够短。 */
-html .recommended-container_floor-aside .container > *:not(.load-more-anchor):not(:has(.bili-video-card__skeleton:not(.hide))):not(:has(.floor-skeleton)):not(:has(.bili-live-card__skeleton:not(.hide))):active,
+html :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor):not(:has(.bili-video-card__skeleton:not(.hide))):not(:has(.floor-skeleton)):not(:has(.bili-live-card__skeleton:not(.hide))):active,
 html .recommend-list-v1 .video-page-card-small:active {
   background-color: var(--bili-card-fill-active, rgb(131 131 145 / 45%));
   box-shadow: 0 0 0 var(--bili-card-spread, 6px) var(--bili-card-fill-active, rgb(131 131 145 / 45%));
@@ -1105,7 +919,7 @@ html .search-page .video-list .bili-video-card:active > .bili-video-card__wrap {
       的颜色（实测 h3 / a / .info--right / .bili-video-card 全是同一个 rgb(24,25,28)），
       所以白天夜间都不用各写一份色值，换主题也自动跟着走。
       **UP 主名字不动**：它确实是另一个目标（去空间），悬停变蓝是对的。 */
-html.bili-elite-card-whole .recommended-container_floor-aside .container > *,
+html.bili-elite-card-whole :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *,
 html.bili-elite-card-whole .search-page .video-list .bili-video-card,
 html.bili-elite-card-whole .recommend-list-v1 .video-page-card-small,
 html.bili-elite-card-whole .recommend-list-v1 .video-page-card-small .card-box {
@@ -1198,8 +1012,8 @@ html.bili-elite-home-opt .bili-elite-under-topbar {
    也没有统一灰块，和旁边的视频骨架是「两种加载动画」。**夜间那边必须用同一条选择器**
    （见 night.css §5.1），否则只改一半：白天看不出差别（都是浅色），夜里就是一格白卡
    —— 用户截图里那格 `#f7f9fc` 的白底、深色封面块就是它。 */
-html.bili-elite-home-opt .recommended-container_floor-aside .container > *:not(.load-more-anchor):has(.bili-video-card__skeleton:not(.hide), .floor-skeleton, .bili-live-card__skeleton:not(.hide)),
-html.bili-elite-home-opt .recommended-container_floor-aside .container > .load-more-anchor > *:has(.floor-skeleton, .bili-live-card__skeleton:not(.hide)) {
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor):has(.bili-video-card__skeleton:not(.hide), .floor-skeleton, .bili-live-card__skeleton:not(.hide)),
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor > *:has(.floor-skeleton, .bili-live-card__skeleton:not(.hide)) {
   background-color: #f7f9fc !important;
   border-color: transparent !important;
   border-radius: var(--bili-radius-lg);
@@ -1226,11 +1040,11 @@ html.bili-elite-home-opt .bili-elite-skeleton-fill__cell {
    偶尔晚一两帧 —— 那一帧里哨兵占着的格子就是一个纯白洞。这里用 ::before 补一块底，
    同样反向位移回原位；z-index:-1 让真正的骨架盖在上面（有子节点时它只是底）。
    注意哨兵本身要 position:relative，否则 absolute 的 ::before 会相对 body 定位。 */
-html.bili-elite-preload .recommended-container_floor-aside .container > .load-more-anchor {
+html.bili-elite-preload :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor {
   position: relative;
 }
 
-html.bili-elite-preload .recommended-container_floor-aside .container > .load-more-anchor::before {
+html.bili-elite-preload :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1256,9 +1070,9 @@ html.bili-elite-home-opt .bili-elite-cell-blank {
    **`border-color: transparent` 不能省**：B 站给 `.floor-card` 写死了
    `border: 1px solid #e3e5e7`（不是变量，夜间不会跟着变深），白天看不见、夜里就是
    一圈白边 —— 用户说的「特殊卡片有白边」里至少有一半是这个。 */
-html.bili-elite-home-opt .recommended-container_floor-aside .floor-card.floor-skeleton,
-html.bili-elite-home-opt .recommended-container_floor-aside .floor-card.floor-skeleton > .floor-card-inner,
-html.bili-elite-home-opt .recommended-container_floor-aside .floor-card.floor-skeleton > .layer {
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-card.floor-skeleton,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-card.floor-skeleton > .floor-card-inner,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-card.floor-skeleton > .layer {
   background-color: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -1274,13 +1088,13 @@ html.bili-elite-home-opt .recommended-container_floor-aside .floor-card.floor-sk
    `var(--graph_bg_regular)`，白天是浅灰、夜里是 #232527 —— 单看没错，但它和视频骨架
    并排时是两种观感（一个有斜向亮带、一个是死灰），而且夜里会显得比周围更黑。
    合成一套之后「加载动画」就只有一种。 */
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--cover,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--text,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--light,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--cover,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--text,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--light,
-html.bili-elite-home-opt .recommended-container_floor-aside .floor-skeleton .skeleton-item {
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--cover,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--text,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--light,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--cover,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--text,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--light,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item {
   background-color: #e9ecf0 !important;
   background-image: linear-gradient(120deg, #e9ecf0, #eef1f5 46%, #e9ecf0) !important;
   background-repeat: no-repeat !important;
@@ -1302,20 +1116,20 @@ html.bili-elite-home-opt .recommended-container_floor-aside .floor-skeleton .ske
    还会压在灰块上，多一层合成、多一次绘制，视觉上也是两套渐变叠在一起。
    顺带省掉 N 个 1.2s 无限循环动画的合成开销（1.0.x 实测 63 个格子能把空闲主线程
    从 6.5% 顶到 23.7%，那条是给自家骨架量的，这里同理）。 */
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--cover::after,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--text::after,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-video-card__skeleton--light::after,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--cover::after,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--text::after,
-html.bili-elite-home-opt .recommended-container_floor-aside .bili-live-card__skeleton--light::after,
-html.bili-elite-home-opt .recommended-container_floor-aside .floor-skeleton .skeleton-item::after {
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--cover::after,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--text::after,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--light::after,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--cover::after,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--text::after,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--light::after,
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item::after {
   content: none !important;
   animation: none !important;
   background-image: none !important;
 }
 
 /* 楼层骨架的封面原生是直角，和视频骨架的 6px 圆角对不上 */
-html.bili-elite-home-opt .recommended-container_floor-aside .floor-skeleton .skeleton-item.cover {
+html.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item.cover {
   border-radius: 6px;
 }
 
@@ -1374,11 +1188,14 @@ html.bili-elite-native-refresh-hide .feed-roll-btn {
 }
 
 /* 17.3 「原生返回顶部按钮屏蔽」：首页「顶部」、搜索页「顶部」、视频页「顶部」、
-   动态页「回到顶部」。四家类名互不相同，只能一条一个。 */
+   动态页「回到顶部」、动态详情页（`/opus/`）「顶部」。五家类名互不相同，只能一条一个。
+   最后那条是 opus 详情页右侧 `.side-toolbar` 里的返回顶部（`.side-toolbar__btn.backtop`，
+   同级 `.side-toolbar__box` 是点赞 / 收藏 / 分享，别整个工具栏藏掉）。 */
 html.bili-elite-native-backtop-hide .to-top-btn,
 html.bili-elite-native-backtop-hide .btn-to-top-wrap,
 html.bili-elite-native-backtop-hide .back-to-top-wrap,
-html.bili-elite-native-backtop-hide .bili-dyn-sidebar__btn:has(.back-top) {
+html.bili-elite-native-backtop-hide .bili-dyn-sidebar__btn:has(.back-top),
+html.bili-elite-native-backtop-hide .side-toolbar__btn.backtop {
   display: none !important;
 }
 
@@ -1402,8 +1219,8 @@ html.bili-elite-home-only .bili-video-card__info--icon-text.bili-elite-followed 
   padding: 0 7px 0 5px;
   margin-right: 5px;
   border-radius: 999px;
-  background: var(--g-blue-container);
-  color: var(--g-blue-on-container);
+  background: var(--gm3-primary-container);
+  color: var(--gm3-on-primary-container);
   font-size: 11px;
   line-height: 17px;
 }
@@ -1415,7 +1232,7 @@ html.bili-elite-home-only .bili-video-card__info--icon-text.bili-elite-followed:
   flex: none;
   width: 10px;
   height: 10px;
-  background-color: var(--g-blue);
+  background-color: var(--gm3-primary);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
 }

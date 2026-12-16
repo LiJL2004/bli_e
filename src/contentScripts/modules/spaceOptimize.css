@@ -3,120 +3,165 @@
    （panel.css 的 `.nav-item` / `.text-btn`）：
 
    1. 侧边分类 `.side-nav__item`（动态页「全部 / 视频」，投稿页「视频 / 图文 / 音频」…）
-      → 胶囊 999px + 悬停 8% 状态层 + 选中 #D3E3FD 底 / #1A73E8 字。
-      **v034 按用户要求改小改大**：按钮本身变小（52px 高 → 40、不再撑满 150px 宽，
-      改成 `width: fit-content`），字号变大（14px → 16px），数字与文字的距离收成 8px
-      （原来靠 `space-between` 顶到两端）。动态页与投稿页是同一个组件，规则一致、
-      改完两边大小位置自然一样。
+      **v065 起是方案 F（Linear / Vercel 极简纵线发光光标）**：左侧 1.5px 纵线当轨道，
+      选中项由 spaceSideNav.ts 驱动一根 2.5px 发光短条滑过去；悬停是一道从左淡出的
+      微渐变 + 文字右推 2px。旧版「999px 胶囊 + 全铺状态层」已经撤掉（见 §1 的说明）。
+      **v034**：按钮本身变小（52px 高 → 40、不再撑满 150px 宽，改成 `width: fit-content`），
+      数字与文字的距离收成 8px（原来靠 `space-between` 顶到两端）。动态页与投稿页是
+      同一个组件，规则一致、改完两边大小位置自然一样。
       **v036**：按钮收窄后侧栏容器还是 150px，右边空一大块 —— 把容器也收成内容宽
       （见 §1.1），按钮到右侧内容从 56px 收到 20px。
    2. 「播放全部」`.playall-btn`（投稿 / 收藏等子页右上角）
-      → 面板 `.text-btn` 那套：胶囊、#D3E3FD 底 + #1A73E8 字、13px/600、悬停 8% 状态层。
+      → 面板 `.text-btn` 那套：胶囊、`--gm3-primary-container` 底 + `--gm3-primary` 字、13px/600、悬停 8% 状态层。
       高度沿用 B 站的 34px，不动周围对齐。
    3. 排序 / 筛选胶囊 `.radio-filter__item`（投稿页「最新发布 / 最多播放 / 最多收藏」、
       收藏页「最近收藏 / 最多播放 / 最近投稿」、追番页「全部 / 想看 / 在看 / 看过」…）
-      → 白底 + 1px #DADCE0 描边的胶囊 chip，悬停 #F1F3F4，选中 #D3E3FD 底 + #1A73E8 字。
+      → 白底 + 1px `--gm3-outline-variant` 描边的胶囊 chip，悬停 `--gm3-surface-container`，
+        选中 `--gm3-primary-container` 底 + `--gm3-primary` 字。
       所有子页共用这一个类名，改一处全站生效（已逐页核对：/upload/video、/favlist、/bangumi）。
 
    **v032 改过顶部导航 tab，v033 已回退**（导航指示条的 left / width 由 B 站 JS 写，
-   字号 / 内边距一动就和文字错位）。别再改那处。
+   字号 / 内边距一动就和文字错位）。
+   **v052 重新做了这一处（方案 C）**：这回不再碰 B 站那根由 JS 写内联样式的
+   .nav-tab-cursor —— 直接 display:none 掉，改由 spaceNav.ts 按选中项的
+   offsetLeft / offsetWidth 驱动一根独立指示条（同搜索页 searchTabs.ts 的做法）。
+   所以「JS 写 left/width 会和文字错位」这个前提已经不存在了，见 §4。
+
+   1.2.6 v046：颜色全部换成 `--gm3-*` 令牌（designTokens.css），夜间自动跟着变深。
+   另外几类原生按钮（+ 置顶视频 / 查看更多 / 投稿管理 / 分页器 / 标签页）**不在这里** ——
+   它们和「空间页优化」这个开关无关，归 m3HostTheme.css §5 管，关掉这个开关也照样是 M3。
 
    B 站原样（实测）：
    · .side-nav__item  150×52 / padding 14 16 / 6px 圆角 / 14px 字；
      选中是品牌蓝实心块 + 白字，未选中透明底 + #18191C 字、数量 #61666D；
-     带 `transition: background-color .3s` —— **必须 `transition: none`**，
-     否则颜色覆盖会被卡住（v032 在排序按钮上踩过同一个坑）。
+     带 `transition: background-color .3s` —— 覆盖底色时必须显式写自己的 transition，
+     否则会先灰一下再变（v032 在排序按钮上踩过同一个坑）。
    · .playall-btn  100×34 / padding 0 12 / 8px 圆角 / 白底 + 1px #E3E5E7 描边 / #18191C 字
    · .radio-filter__item  34px 高 / padding 0 15 / 6px 圆角；
      未选中 #F6F7F8 底 + #61666D 字，选中 #00AEEC 底 + 白字 */
 
-/* ---------- 1. 侧边分类 ----------
-   容器改成单列 grid（`max-content`）：同一组里的按钮**自动等宽**（取最宽的那个），
+/* ---------- 1. 侧边分类（方案 F：Linear / Vercel 极简纵线发光光标） ----------
+   容器仍是单列 grid（`max-content`）：同一组里的按钮**自动等宽**（取最宽的那个），
    「音频 0」这种一位数字的不会比「图文 15」窄一截。用户明确要求「大小位置保持一致」，
-   靠 min-width 猜数字位数不行 —— 动态页的「全部」可能带三位数。 */
-html.bili-elite-space .side-nav {
-  display: grid;
-  grid-template-columns: max-content;
-  /* 见 1.1：按钮组在侧栏里靠右，宽度只占内容宽 */
-  width: fit-content !important;
-  margin-left: auto !important;
-  margin-right: 4px !important;
-}
+   靠 min-width 猜数字位数不行 —— 动态页的「全部」可能带三位数。
 
-/* ---------- 1.1 按钮靠右、内容不动（v037）----------
+   v065 换掉旧版「实心胶囊 + 全铺状态层」：胶囊一多，整列看起来像一排彩色按钮，
+   和侧栏「辅助导航」的身份不符。现在左边一条 1.5px 纵线当轨道，选中项由一根
+   2.5px 发光短条标出来（位置由 spaceSideNav.ts 写进 --blie-sidenav-y / -h），
+   悬停只给一道从左往右淡出的微渐变，并把文字右推 2px —— 安静但读得出「活」。 */
+
+/* 1.1 按钮靠右、内容不动（v037 定的，方案 F 不改）
    v036 把侧栏容器一起收窄了，按钮是贴近内容了，但**右侧内容跟着左移** 36~54px
    （动态页最明显：卡片变宽、列数都变了）。用户要求内容保持 B 站原位，只让按钮靠过去。
 
    所以容器回到 B 站原样（150px + `margin-right: 16px`，一个字都不改），改由
-   `.side-nav` 自己右对齐：右边留 4px → 按钮右边缘离内容 20px（正好等于按钮自己的
-   左右 padding，视觉上一条缝），按钮组整体右移、左侧留白。内容位置与 B 站完全一致。
-
-   `margin-left: auto` 要求 `.side-nav` 有确定宽度（上面那条 `fit-content`）才生效，
+   `.side-nav` 自己右对齐：右边留 4px → 按钮右边缘离内容 20px。
+   `margin-left: auto` 要求 `.side-nav` 有确定宽度（下面那条 `fit-content`）才生效，
    父容器是普通 block（三个子页都是 div），不需要动 flex。 */
+html.bili-elite-space .side-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content;
+  gap: 4px;
+  width: fit-content !important;
+  margin-left: auto !important;
+  margin-right: 4px !important;
+  /* 左侧纵线轨道：指示条就压在它上面（left: -1.5px，正好盖住） */
+  border-left: 1.5px solid var(--gm3-divider);
+}
+
+/* 1.2 纵向滑动发光指示条：位置 / 高度由 spaceSideNav.ts 写进 CSS 变量。
+   `.is-init` 是首帧标记 —— 挂上去那一帧不能滑，否则会从最顶上滑下来。 */
+html.bili-elite-space .side-nav > .blie-space-sidenav-indicator {
+  position: absolute;
+  left: -1.5px;
+  top: 0;
+  z-index: 2;
+  width: 2.5px;
+  height: var(--blie-sidenav-h, 36px);
+  border-radius: 999px;
+  background-color: var(--gm3-primary);
+  box-shadow: 0 0 10px var(--gm3-primary-glow);
+  pointer-events: none;
+  transform: translate3d(0, var(--blie-sidenav-y, 0px), 0);
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-space .side-nav > .blie-space-sidenav-indicator.is-init {
+  transition: none;
+}
 
 html.bili-elite-space .side-nav__item {
   position: relative;
   overflow: hidden;
-  /* 按钮变小：不再撑满侧栏的 150px，宽度由上面那列 grid 决定 */
-  justify-content: flex-start;
-  height: 40px;
-  padding: 0 16px;
-  gap: 8px;
+  justify-content: space-between;
   align-items: center;
+  height: 36px;
+  padding: 0 12px 0 14px;
+  gap: 12px;
   box-sizing: border-box;
-  border-radius: 999px;
+  border-radius: 0 10px 10px 0;
+  /* B 站是 `background-color .3s`，会把下面的渐变覆盖卡在旧值（v032 踩过）——
+     所以底色只走 `background` 简写并显式声明过渡，不加 !important 就会先灰一下再变 */
+  background: transparent !important;
   isolation: isolate;
+  --blie-ripple-color: var(--gm3-primary);
   --blie-ripple-z: -1;
   -webkit-tap-highlight-color: transparent;
-  /* 见文件开头：B 站的 background-color .3s 会把下面的覆盖卡在旧值 */
-  transition: none !important;
+  transition:
+    background 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms var(--gm3-ease-standard),
+    padding-left 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-/* 悬停 / 按下状态层（与面板 .nav-item::before 一致：currentColor 8% / 12%） */
+/* 方案 F 用右侧淡出渐变代替旧版 ::before 全铺状态层 */
 html.bili-elite-space .side-nav__item::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: currentColor;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s;
-}
-
-html.bili-elite-space .side-nav__item:hover::before {
-  opacity: 0.08;
-}
-
-html.bili-elite-space .side-nav__item:active::before {
-  opacity: 0.12;
-}
-
-/* 字号变大（14 → 16）；未选中仍是黑字 + 灰数量 */
-html.bili-elite-space .side-nav__item .side-nav__item__main-text {
-  font-size: 16px;
-  line-height: 20px;
-  font-weight: 500;
-}
-
-html.bili-elite-space .side-nav__item .side-nav__item__sub-text {
-  font-size: 16px;
-  line-height: 20px;
-}
-
-/* 选中：浅蓝底 + 品牌蓝字（B 站原本是实心蓝底白字，一并换掉） */
-html.bili-elite-space .side-nav__item.active {
-  background-color: #d3e3fd !important;
-}
-
-html.bili-elite-space .side-nav__item.active::before {
   display: none;
 }
 
-html.bili-elite-space .side-nav__item.active .side-nav__item__main-text,
-html.bili-elite-space .side-nav__item.active .side-nav__item__sub-text {
-  color: #1a73e8 !important;
+html.bili-elite-space .side-nav__item:hover:not(.active) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gm3-on-surface) 5%, transparent), transparent 90%) !important;
+  padding-left: 16px;
+}
+
+/* 字号：主文 15px / 数量 12px。v034 曾把两者都放到 16px，方案 F 里按钮更矮（36px），
+   16px 两行字挤在一起；数量用等宽数字对齐，扫一眼就能比大小。 */
+html.bili-elite-space .side-nav__item .side-nav__item__main-text {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--gm3-on-surface-variant);
+}
+
+html.bili-elite-space .side-nav__item .side-nav__item__sub-text {
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gm3-on-surface-muted);
+}
+
+/* 选中态：微渐变环境光 + 品牌蓝字（B 站原本是实心蓝底白字，一并换掉） */
+html.bili-elite-space .side-nav__item.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gm3-primary) 11%, transparent), transparent 92%) !important;
+}
+
+html.bili-elite-space .side-nav__item.active .side-nav__item__main-text {
+  color: var(--gm3-primary) !important;
   font-weight: 600;
+}
+
+html.bili-elite-space .side-nav__item.active .side-nav__item__sub-text {
+  color: var(--gm3-primary) !important;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-space .side-nav > .blie-space-sidenav-indicator,
+  html.bili-elite-space .side-nav__item {
+    transition: none !important;
+  }
 }
 
 /* ---------- 2. 「播放全部」 ---------- */
@@ -127,8 +172,8 @@ html.bili-elite-space .playall-btn {
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  background: #d3e3fd;
-  color: #1a73e8;
+  background: var(--gm3-primary-container);
+  color: var(--gm3-primary);
   font-size: 13px;
   font-weight: 600;
   isolation: isolate;
@@ -170,10 +215,10 @@ html.bili-elite-space .radio-filter__item {
   overflow: hidden;
   height: 34px;
   padding: 0 16px;
-  border: 1px solid #dadce0;
+  border: 1px solid var(--gm3-outline-variant);
   border-radius: 999px;
-  background-color: #fff;
-  color: #202124;
+  background-color: var(--gm3-surface-lowest);
+  color: var(--gm3-on-surface);
   font-weight: 500;
   isolation: isolate;
   --blie-ripple-z: -1;
@@ -182,12 +227,239 @@ html.bili-elite-space .radio-filter__item {
 }
 
 html.bili-elite-space .radio-filter__item:hover {
-  background-color: #f1f3f4;
+  background-color: var(--gm3-surface-container);
 }
 
 html.bili-elite-space .radio-filter__item.radio-filter__item--active {
   border-color: transparent;
-  background-color: #d3e3fd;
-  color: #1a73e8;
+  background-color: var(--gm3-primary-container);
+  color: var(--gm3-primary);
   font-weight: 600;
+}
+
+/* ---------- 4. 副导航栏（主页 / 动态 / 投稿 / 合集和系列 / 收藏 / 追番追剧 / 设置）----------
+   方案 C（1.2.6 v052）：Google Primary Tabs 观感 + 舒缓滑动指示条 + 右侧 M3 胶囊搜索框。
+   指示条的宽度 / 位移由 spaceNav.ts 写（本文件只画样子），涟漪仍走 installRipple。
+
+   已登录真站实测的 DOM（2026-12-08，space.bilibili.com/476907513）：
+     div.nav-bar.space-navbar（sticky，白底，靠 box-shadow 0 0 0 1px 画那条极淡的分隔线）
+       div.nav-bar__main（flex / space-between / padding 0 140）
+         div.nav-bar__main-left（flex）→ [div.nav-tab, label.nav-search]
+         div.nav-bar__main-right（关注 / 粉丝 / 获赞 / 播放）
+       div.nav-tab（flex / height 64 / position relative）
+         a.nav-tab__item（height 64 / margin-left 30 / padding 0 / 无 inline 几何）
+           i.vui_icon.sic-*.nav-tab__item-icon（20px，**每个 tab 一个内联 color 变量** → 多色卡通）
+           span.nav-tab__item-text（16px；选中 700）
+           span.nav-tab__item-num（12px，只有「投稿 / 收藏」有）
+         div.nav-tab-cursor（B 站 JS 写 inline left / width 的 3px 底线，transition: all）
+       label.nav-search.nav-bar-search（150×30，无底色无圆角）
+         input.nav-search-input（150×30，1px 描边，padding 0 45 0 10，12px）
+         div.actions（absolute right 7 / top 15）→ i.clear（常隐）+ i.search（16px 细线放大镜）
+
+   **不要动 item 的盒模型**：七个 tab 的间距是 margin-left 30px，宽度 = 图标 20 + 4 + 文字，
+   靠 B 站自己的排版顶住；改 padding / 字号会让后面每个 tab 和右侧搜索框整体平移。
+   所以悬停底色直接铺在 item 自己的盒子上（正好贴住内容），不加内边距。 */
+
+/* 4.1 容器：指示条的定位基准（B 站本来就是 relative，这里写明，免得它哪天改掉） */
+html.bili-elite-space .nav-bar .nav-tab {
+  position: relative;
+}
+
+/* 4.2 原版底线：left / width 全由 B 站 JS 写、且是 transition: all 的硬滑 —— 整根换掉 */
+html.bili-elite-space .nav-bar .nav-tab > .nav-tab-cursor {
+  display: none !important;
+}
+
+/* 4.3 Tab 项：圆角状态层 + 涟漪宿主。
+   overflow: hidden 是涟漪需要的（不然 140px 直径的圆会糊到隔壁 tab 上）。
+   v065：圆角从「标签页」那套 10px 10px 0 0 改成四角 12px —— 指示条已经换成底部小圆点
+   （§4.7），不再需要把 tab 做成贴着底边的标签形状。 */
+html.bili-elite-space .nav-bar .nav-tab__item {
+  position: relative;
+  box-sizing: border-box;
+  border-radius: 12px;
+  overflow: hidden;
+  isolation: isolate;
+  /* 未选中：M3 的次级前景色（B 站原样是纯黑 + 彩色图标） */
+  color: var(--gm3-on-surface-variant) !important;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: var(--gm3-primary);
+  -webkit-tap-highlight-color: transparent;
+  /* B 站是 transition: all，会把下面这些覆盖拖成「先灰一下再变」 */
+  transition:
+    background-color 0.28s var(--gm3-ease-standard),
+    color 0.28s var(--gm3-ease-standard) !important;
+}
+
+/* 4.3.1 悬停：轻柔 5% 状态层（图标的上浮在 §4.4） */
+html.bili-elite-space .nav-bar .nav-tab__item:hover {
+  background-color: color-mix(in srgb, var(--gm3-on-surface) 5%, transparent);
+}
+
+/* 4.4 图标收口：B 站给每个 tab 的内联 color（绿 / 粉 / 橙 / 紫…）用 !important 压掉，
+   改成继承 tab 的前景色 —— 未选中次级色、选中主色。悬停上浮 2px、选中再高一点点。 */
+html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-icon {
+  color: inherit !important;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-space .nav-bar .nav-tab__item:hover .nav-tab__item-icon {
+  transform: translateY(-2px) scale(1.05);
+}
+
+/* 切到这一项时放一次「绽放」：先缩一下再弹过头，落在常驻的 -1.5px 上。
+   用 animation 而不是 transition，是因为切 tab 只改一次 class —— 过渡会从旧值滑过来，
+   而我们要的是「每次进来都重新绽放一次」。 */
+html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-icon {
+  transform: translateY(-1.5px) scale(1.06);
+  animation: blie-space-icon-bloom 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes blie-space-icon-bloom {
+  0% { transform: translateY(0) scale(0.92); }
+  55% { transform: translateY(-2.5px) scale(1.12); }
+  100% { transform: translateY(-1.5px) scale(1.06); }
+}
+
+/* 4.5 文字：字号 / 行高沿用 B 站（16px），只改色与字重 */
+html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-text {
+  color: inherit !important;
+  font-weight: 500;
+}
+
+/* 4.5.1 计数徽标：升级成独立 GM3 计数胶囊（灰底灰字，选中转主色）。
+   以前是裸数字跟在文字后面，和「播放量 / 粉丝数」那排数字混在一起分不清层级。 */
+html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-num {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--gm3-surface-container);
+  color: var(--gm3-on-surface-muted);
+  font-size: 11px;
+  font-weight: 500;
+  transition:
+    background-color 260ms var(--gm3-ease-standard),
+    color 260ms var(--gm3-ease-standard);
+}
+
+/* 4.6 选中：主色 + 600（B 站原样是 700，压到 600 才和面板 / 搜索页一致） */
+html.bili-elite-space .nav-bar .nav-tab__item.active {
+  color: var(--gm3-primary) !important;
+  background-color: transparent;
+}
+
+html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-text {
+  font-weight: 600 !important;
+}
+
+html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-num {
+  background: color-mix(in srgb, var(--gm3-primary) 12%, transparent);
+  color: var(--gm3-primary);
+}
+
+/* 4.7 滑动指示条（spaceNav.ts 只写 --blie-ind-x 这一个居中 X 坐标）。
+   方案 C 的升级：整根底线 → 18px 的小圆点，压在底边上方 6px。
+   曲线用 cubic-bezier(0.22, 1, 0.36, 1)：指数减速、末尾不收力，**没有过冲回弹**。
+   `.is-init` 是首帧标记 —— 挂上去的那一帧不能滑（否则会从最左边飞过来）；
+   `.is-moving` 是「正在跨 tab 移动」：横向拉长到 1.75 倍，落位后 180ms 收回 ——
+   一条 18px 的短线横着飞过去几乎看不出动，拉伸一下才有「被甩过去」的手感。 */
+html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  z-index: 1;
+  width: 18px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--gm3-primary);
+  box-shadow: 0 1px 6px var(--gm3-primary-glow);
+  pointer-events: none;
+  transform-origin: center;
+  transform: translate3d(var(--blie-ind-x, 0px), 0, 0) scaleX(1);
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator.is-moving {
+  transform: translate3d(var(--blie-ind-x, 0px), 0, 0) scaleX(1.75);
+}
+
+html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator.is-init {
+  transition: none;
+}
+
+/* 4.8 右侧搜索框（搜索视频、动态）：外框升成 M3 胶囊，放大镜保持原版右置。
+   原版是「input 自己带 1px 描边、label 全透明」，所以描边要从 input 上摘掉、
+   挪到 label 上，否则聚焦时会出现双框。 */
+html.bili-elite-space .nav-bar .nav-search {
+  position: relative;
+  box-sizing: border-box;
+  width: 184px;
+  height: 34px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--gm3-outline-variant);
+  border-radius: 9999px;
+  background-color: var(--gm3-surface);
+  color: var(--gm3-on-surface-variant);
+  transition:
+    width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s var(--gm3-ease-standard),
+    border-color 0.28s var(--gm3-ease-standard),
+    box-shadow 0.28s var(--gm3-ease-standard) !important;
+}
+
+/* 聚焦：胶囊微展 40px + 底色抬到卡片层 + 半透主色描边 + 1px 外环 + 浮层投影。
+   这一套与顶栏 A1 搜索栏（selfTopbar.css §3 的 .tb-search.is-focus）**逐值对齐** ——
+   同一个产品里的两个搜索框，聚焦时该是同一个表情。
+   底色用 --gm3-surface-lowest（浅色下是纯白、夜间是 #0E0E0F）——
+   它就是这个仓库里的「卡片 / 抬起层」，参考稿写的 --gm3-surface-card 在 designTokens.css
+   里并不存在（见 PROJECT-MAP §7 末尾：令牌只在那一处定义）。 */
+html.bili-elite-space .nav-bar .nav-search:focus-within {
+  width: 224px;
+  background-color: var(--gm3-surface-lowest);
+  border-color: color-mix(in srgb, var(--gm3-primary) 42%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gm3-primary) 26%, transparent),
+    var(--gm3-shadow-pop);
+}
+
+/* 输入框本体：只负责文字，框 / 底色 / 圆角全交给 label */
+html.bili-elite-space .nav-bar .nav-search .nav-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 26px 0 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--gm3-on-surface);
+  font-size: 12px;
+  outline: 0;
+}
+
+html.bili-elite-space .nav-bar .nav-search .nav-search-input::placeholder {
+  color: var(--gm3-on-surface-muted);
+}
+
+/* 放大镜：位置仍是原版的「输入框右侧」（B 站是 absolute right 7 / top 15，
+   top 是按 30px 高算的，胶囊变 34px 后要改成垂直居中）。
+   聚焦时和顶栏那颗搜索键一样「微旋转放大」—— 两处同一个手势。 */
+html.bili-elite-space .nav-bar .nav-search .actions {
+  top: 50%;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  transform: translateY(-50%);
+}
+
+html.bili-elite-space .nav-bar .nav-search .actions .search {
+  color: var(--gm3-on-surface-muted);
+  transition:
+    color 220ms var(--gm3-ease-standard),
+    transform 380ms var(--bili-ease-spring);
+}
+
+html.bili-elite-space .nav-bar .nav-search:focus-within .actions .search {
+  color: var(--gm3-primary);
+  transform: scale(1.08) rotate(-8deg);
 }

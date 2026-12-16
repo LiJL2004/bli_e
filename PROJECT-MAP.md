@@ -47,10 +47,6 @@
 | --- | --- | --- | --- | --- |
 | 评论区图片背景 | `imageGlass` | 图片查看器 | `imageGlass.ts` | `glassConfig.ts`，内联样式 |
 | 顶栏（含「渐变」`topbarFade`） | `topbarGlass` | 全站顶栏 | `topbarOptimize.ts`（原生顶栏）/ `selfTopbar.ts`（自绘顶栏） | `topbarConfig.ts`；`topbar.css`「顶栏材质」段 + `selfTopbar.css` §5 |
-| 搜索框 | `searchBoxGlass` | 顶栏搜索框 | `searchConfig.ts` | 同上；`topbar.css` §8 + `selfTopbar.css` §3 |
-| 搜索面板 | `searchPanelGlass` | 搜索历史 / 热搜面板 | `searchPanelOpt.ts`（开合）+ `searchConfig.ts`（参数） | `topbar.css` §9 + `selfTopbar.css` §3 |
-| 触发面板 | `homePanelGlass` | 频道面板、右侧图标浮层、卡片「⋮」菜单 | `homePanelConfig.ts` | `topbar.css`「顶栏材质」段 + `selfTopbar.css` §4.1 |
-| 设置面板 | `panelGlass` | 设置面板本体 | `settingsPanel.ts` | `panelConfig.ts` + `panel.css` |
 | 轮盘背景 | `wheelGlass` | 功能轮盘外那层虚化 | `quickWheel.ts` | `wheelGlassConfig.ts` + `quickWheel.css` |
 
 ### 界面优化
@@ -58,11 +54,11 @@
 | 功能 | key | 生效页面 | 主逻辑 | 样式 / 参数 |
 | --- | --- | --- | --- | --- |
 | 顶栏优化 | `customTopbar` | 全站 | `selfTopbar.ts` | `selfTopbar.css` |
-| └ 播放页半顶栏 | `videoHalfTopbar` | 播放页 | `selfTopbar.css` §8（顶栏收缩）+ `videoBeta.ts`（左栏上移） | 两处都要改 |
+| └ 播放页半顶栏 | `videoHalfTopbar` | 播放页 | `selfTopbar.css` §8（顶栏收缩）+ `videoBeta.ts`（左栏上移） | **1.2.6 v071 起下线**：`default: false` + `hidden`，`halfTopbarOn()` 恒 false；恢复只改那一行 |
 | └ 投稿按钮移除 | `uploadBtnHide` | 全站 | `selfTopbar.ts` | `selfTopbar.css` §4 |
 | 首页优化 | `homeOptimize` | 首页 | `topbarOptimize.ts` | `homeOptimize.css` + `topbar.css`（首页段 / §12 / §16）；卡片大小 `homeCardConfig.ts` |
 | 搜索页优化 | `searchOptimize` | 搜索页 | `topbarOptimize.ts`（筛选按钮 + 分类标签的涟漪安装）；指示条定位 `searchTabs.ts` | `searchOptimize.css`（栅格 + 筛选按钮 + 分类标签栏）；卡片大小 `searchCardConfig.ts` |
-| 空间页优化 | `spaceOptimize` | 个人空间 `space.bilibili.com` | `spaceOptimize.ts`（注入样式 + 三类控件涟漪） | `spaceOptimize.css`（侧边分类 / 排序胶囊 / 播放全部） |
+| 空间页优化 | `spaceOptimize` | 个人空间 `space.bilibili.com` | `spaceOptimize.ts`（注入样式 + 四类控件涟漪；另挂常驻宿主类 `bili-elite-space-host` 给 M3 原生适配圈站）；副导航栏指示条 `spaceNav.ts`、侧栏纵向指示条 `spaceSideNav.ts` | `spaceOptimize.css`（§1 侧边分类 / §4 副导航栏 / 排序胶囊 / 播放全部） |
 | 搜索面板优化 | `searchPanelOpt` | 顶栏搜索面板 | `searchPanelOpt.ts` | `topbar.css` §9 |
 | 播放页优化 | `videoBeta` | 播放页（番剧页排除） | `videoBeta.ts` | `videoBeta.css`；右栏封面 `railCardConfig.ts` |
 | └ 评论预加载 | `videoCommentPreload` | 播放页 | `commentPreload.ts` | `videoBeta.css` §13 |
@@ -73,6 +69,7 @@
 | 操作浮钮 · 半隐藏 | `fabHalfHide` | 同上 | `floatDock.ts` | 同上 |
 | 夜间模式操作浮钮 | `fabNightMode` | 同上 | `floatingButtons.ts` | 同上 |
 | 设置管理（恢复默认） | — | 设置面板 | `settingsPanel.ts`（`restoreDefaults`）+ 各 `*Config.ts` 的 `resetXxxParams()` | `panel.css`「设置管理」段 |
+| 消息中心页 UI（1.3.0） | 常开 | 消息中心 `message.bilibili.com` | `messageCenter.ts`（注入样式 + 挂根类 + 左侧分类 / 会话项 / 发送键涟漪 + 左侧分类滑块） | `messageCenter.css`（§1 画布 / §2 外壳卡片 / §3 左侧分类 / §5 会话列表 / §6 聊天窗 / §8.5 二级页卡片 / §9 动效） |
 
 ### 功能增强
 
@@ -98,6 +95,7 @@
 | 奶睿设置键 | `mascotButton` | 右下角 ⚙ | `settingsPanel.ts` | `panelButton.css` |
 | 奶睿顶栏图 | `mascotLogo` | 自绘顶栏 logo | `selfTopbar.ts` | `selfTopbar.css` §2 |
 | 夜间模式 | `nightMode` | 全站 | `labFeatures.ts` 的 `setNightMode()`（**唯一入口**，含圆形过渡） | `night.css` + `panel.css` §21 + `quickWheel.css` + `selfTopbar.css` |
+| Material 3 配色（常开，无开关） | — | 全站 | `m3ThemeEngine.ts`（固定种子色 → `--md-sys-color-*`）+ `m3HostTheme.ts`（宿主原生按钮） | 令牌在 `designTokens.css`（`:root` 的 `--gm3-*`）；`m3HostTheme.css` 消费 |
 
 ### 实验室
 
@@ -115,6 +113,7 @@
 | 埋点 / 广告 / 质量上报拦截 | 全站 | `extension/guard.js` | MAIN world，改法见 §5 场景 H |
 | 设计 token（动效三档 / 圆角） | 全站 | `designTokens.ts` + `designTokens.css` | 必须最先注入 |
 | 后退时还原滚动位置 | 全站 | `returnRestore.ts` | 抢在浏览器恢复滚动之前 |
+| 动态详情 M3 | opus 详情 `www/opus/{id}`、`t/{id}`、悬浮窗内详情 | `opusDetailM3.ts` + `opusDetailM3.css` | 画布 / 主卡片 / 配图 / 话题 / 右侧工具栏 / 评论标签栏；标签数字胶囊与滑动条在 ts 里 |
 | 轮盘「新标签页打开」 | 全站 | `background/main.ts` | 内容脚本拿不到 `chrome.tabs` |
 
 ---
@@ -156,13 +155,19 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | `selfTopbar.ts` | 自绘顶栏（`#bili-elite-tb`）：logo / 导航 / 搜索框 / 右侧图标与浮层；注入 `selfTopbar.css` |
 | `videoBeta.ts` | 播放页布局：算尺寸写 CSS 变量、UP 卡 sticky、简介折叠、发送栏搬运、嵌入模式；注入 `videoBeta.css` |
 | `commentPreload.ts` | 评论预加载（把评论区挪进视口骗过它自己的 IO） |
+| `commentTheme.ts` | 评论区（`bili-comments` → `bili-comment-box` 两层 Shadow DOM）的「发布」按钮 M3 配色：页面 CSS 进不去，只能往 shadowRoot 注入样式 |
 | `playerMode.ts` | 播放器屏幕模式判定（普通 / 宽屏 / 网页全屏 / 全屏 / 小窗），只判定不碰 DOM |
 | `videoFullscreen.ts` | 全屏 / 网页全屏 / 宽屏的 FLIP 动画 |
 | `videoLayer.ts` | 网页全屏时收起我们的浮层（宿主 z-index 管理） |
 | `settingsPanel.ts` | 设置面板（Shadow DOM）+ 恢复默认 + 「新版本改动」页 + 节点测速卡 |
-| `ripple.ts` / `ripple.css` | Material 涟漪：`installRipple(root, selector)` 装监听并把它唯一的 CSS 注入同一个根（面板 shadow / document）；差异用宿主上的 `--blie-ripple-color` / `--blie-ripple-z` |
+| `m3ThemeEngine.ts` | Material 3 配色引擎：固定种子色 → `--md-sys-color-*`（写 `<html>` 与 shadow 宿主）+ 夜间联动 + `registerM3ShadowRoot()`；**常开**，留给将来换肤 |
+| `m3HostTheme.ts` / `m3HostTheme.css` | 宿主页面接管：B 站原生 `--brand_*` / `--bg1~3` / `--text1~3`、发送按钮、换一换、频道胶囊、分页器、空间页按钮、他人空间头部（开播提示 / 两颗关注 / 发消息 / 充电 / 性别徽章）、空间页动态流卡片、选集 / 标签。闸门 `html[data-bili-m3]`；**播放页的关注键与三连刻意不在这里**（黑白主题归 `videoUi.css`，空间页那两颗是 `.space-follow-btn` / `.living-section__follow`，与它无交集） |
+| `ripple.ts` / `ripple.css` | Material 涟漪：`installRipple(root, selector, exclude?)` 装监听并把它唯一的 CSS 注入同一个根（面板 shadow / document）；差异用宿主上的 `--blie-ripple-color` / `--blie-ripple-z`；`exclude` 命中即整颗不铺（点了就把宿主摘掉的按钮） |
+| `slidingPill.ts` | M3 弹簧滑动指示块：`attachSlidingPill(container, { itemSelector, activeSelector, pillBg, splitRows })` 在容器里插一颗 `.blie-slide-pill`，按选中项的几何写 `transform / width / height`；`mountSlidingPillWhenReady(selector, opts)` 等容器渲染出来再挂。样式在 `motion.css`（页面）+ `panel.css`（shadow）各一份 |
 | `searchTabs.ts` | 搜索页分类标签栏的滑动指示条（量选中项位置写 translateX / width） |
-| `spaceOptimize.ts` | 空间页：侧边分类 / 排序胶囊 / 播放全部换 Google 观感（纯 CSS + 涟漪）；注入 `spaceOptimize.css` |
+| `spaceNav.ts` | 空间页副导航栏（主页 / 动态 / 投稿 …）的滑动指示条：18px 圆点，只写 `--blie-ind-x`（宽度 / 高度交给 CSS）；跨 tab 移动时 `.is-moving` 横向拉长；B 站原底线 `.nav-tab-cursor` 由 CSS 藏掉 |
+| `spaceSideNav.ts` | 空间页左侧分类（视频 / 图文 / 音频 …）的纵向发光指示条（方案 F）：量选中项的 `offsetTop` / `offsetHeight`，写 `--blie-sidenav-y` / `-h`；指示条挂 `.side-nav` 上，不挂选中项（项上有 `overflow: hidden`） |
+| `spaceOptimize.ts` | 空间页：副导航栏 / 侧边分类 / 排序胶囊 / 播放全部换 Google 观感（纯 CSS + 涟漪）；注入 `spaceOptimize.css` |
 | `floatingButtons.ts` | 右下角操作浮钮（返回顶部 / 刷新 / 夜间模式） |
 | `floatDock.ts` | 浮钮收纳：自动隐藏 / 半隐藏（唯一实现） |
 | `quickWheel.ts` | 功能轮盘：呼出、选格、跳转 |
@@ -179,7 +184,9 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | `imageGlass.ts` | 图片查看器毛玻璃（内联注入） |
 | `imageTools.ts` | 看图器底部工具栏（旋转走 `<img>` 的 rotate；缩放命令交给 `guard.js` §9）；注入 `imageTools.css` |
 | `dynamicOverlay.ts` | 动态悬浮窗（iframe + 揭幕 + 跨源通道） |
+| `messageCenter.ts` | 消息中心页（`message.bilibili.com`）UI：M3 画布 + 卡片 + 控件动效（**常开，无开关**；整站生效，不只 `#/whisper`）；注入 `messageCenter.css` |
 | `dynamicOpusLayout.ts` | 悬浮窗内详情页的分栏（够宽才开） |
+| `opusDetailM3.ts` | 动态详情页 M3（评论标签栏数字胶囊 + 滑动指示条 + 涟漪）；注入 `opusDetailM3.css` |
 | `labFeatures.ts` | 页面级纯 CSS 功能：夜间模式（`setNightMode`）；注入 `night.css` |
 | `adBlock.ts` | 广告卡屏蔽；注入 `adBlock.css` |
 | `cdnBoost.ts` | 节点测速：面板侧读写工具 + 手动选节点（选择只对当前视频生效；测速在 `guard.js`） |
@@ -200,9 +207,6 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | `bili-elite-settings` | 全部开关（整包） | sync | `config.ts`；定义在 `shared/features.ts` |
 | `bili-elite-glass-params` | 评论区图片背景材质 | sync | `glassConfig.ts` |
 | `bili-elite-topbar-params` | 顶栏材质 | sync | `topbarConfig.ts` |
-| `bili-elite-searchbox-params` / `-searchpanel-params` | 搜索框 / 搜索面板材质 | sync | `searchConfig.ts` |
-| `bili-elite-homepanel-params` | 触发面板材质 | sync | `homePanelConfig.ts` |
-| `bili-elite-panel-params` | 设置面板材质 | sync | `panelConfig.ts` |
 | `bili-elite-wheelglass-params` | 轮盘背景材质 | sync | `wheelGlassConfig.ts` |
 | `bili-elite-home-card-params` / `-search-card-params` / `-rail-card-params` | 三处卡片大小 | sync | `homeCardConfig.ts` / `searchCardConfig.ts` / `railCardConfig.ts` |
 | `bili-elite-preload` | 首页预加载距离 | sync | `preloadConfig.ts` |
@@ -230,9 +234,8 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | 段 | 内容 |
 | --- | --- |
 | 开头通用段 | 顶栏改造本体（无编号） |
-| 「顶栏材质」段 | 顶栏毛玻璃 / 渐变 / 触发面板与浮层 / 卡片「⋮」菜单 |
-| §8 | 搜索框材质 |
-| §9 | 搜索面板：改版样式 + 开合动画 + 材质 |
+| 「顶栏材质」段 | 顶栏毛玻璃 / 渐变 |
+| §9 | 搜索面板：改版样式 + 开合动画 |
 | §10 / §10.1 | 播放页右栏留白收起 / 顶部提示条收起 |
 | §11 | 首页预加载（哨兵上抬） |
 | §12 / §12.5 | 卡片悬停衬底、卡片整体化 |
@@ -242,7 +245,7 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | §17 | 原生浮动按钮隐藏 |
 
 ### `selfTopbar.css`（自绘顶栏）
-§1 宿主与 bar · §1.1 左右边距 · §2 左侧 logo + 导航 · §3 搜索框 + 搜索面板 · §4 右侧图标区 · §4.1 右侧项 + 悬停浮层 · §5 毛玻璃材质 · §6 窄窗口 · §7 减少动态效果 · §8 视频页半顶栏
+§1 宿主与 bar · §1.1 左右边距 · §2 左侧 logo + 导航 · §3 搜索框 + 搜索面板 · §4 右侧图标区 · §4.1 右侧项 + 悬停浮层 · §5 顶栏材质 · §6 窄窗口 · §7 减少动态效果 · §8 视频页半顶栏
 
 ### `videoBeta.css`（播放页）
 §1 容器 · §2 左栏 / 播放器尺寸 · §3 右栏 + 推荐卡封面 · §4 分类条 · §5 左栏栅格 · §6 UP 卡 sticky（§6.5 多人合作） · §7 简介灰卡 · §8 窄窗口兜底 · §9 播放器下栏 · §10 沉浸式（宽屏 / 网页全屏 / 全屏） · §11 简介卡收起态 · §12 视频页半顶栏 · §13 评论预加载（§13b 嵌入模式禁小窗） · §14 嵌入模式两栏 · 「首帧前的封面兜底」
@@ -258,7 +261,7 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 
 其余样式表都是一件事一个文件，看名字即可：`designTokens.css`（动效 / 圆角 token）、`adBlock.css`、
 `homeOptimize.css`（首页）、`searchOptimize.css`（搜索页：栅格 / 排序栏按钮 / 分类标签栏）、
-`spaceOptimize.css`（空间页：导航 tab / 排序按钮）、`dynamicOverlay.css`、`floatingButtons.css`、`quickWheel.css`、
+`spaceOptimize.css`（空间页：§4 副导航栏 / 侧边分类 / 排序按钮）、`dynamicOverlay.css`、`floatingButtons.css`、`quickWheel.css`、
 `panelButton.css`（只放 ⚙ 按钮，面板 CSS 要等第一次打开才注入）、`ripple.css`（涟漪节点，全仓库唯一一份，由 `installRipple` 注入）。
 
 ---
@@ -335,5 +338,5 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | `src/auto-imports.d.ts` | unplugin 自动生成 |
 | `src/contentScripts/modules/homePanelData.ts` | 脚本生成的频道面板快照 |
 
-> `designTokens.css` 不是产物，但它是**全站动效与圆角的唯一来源**：改一个值，所有过渡都会跟着变，
-> 改之前先确认影响面。
+> `designTokens.css` 不是产物，但它是**全站颜色（`--gm3-*`）、动效与圆角的唯一来源**：改一个值，
+> 所有按钮 / 过渡都会跟着变，改之前先确认影响面。换肤就是改这里的 `--gm3-*`（或把它转发到 `--md-sys-color-*`）。

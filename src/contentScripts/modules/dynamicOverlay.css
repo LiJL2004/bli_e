@@ -24,12 +24,12 @@
   --dyn-radius: 24px;
   --dyn-border: rgb(131 131 145 / 18%);
   --dyn-surface: hsl(240 31% 95% / 68%);
-  --dyn-canvas: #ffffff;
+  --dyn-canvas: var(--gm3-surface-lowest);
   --dyn-text-1: hsl(217 19% 10%);
   --dyn-text-2: hsl(215 19% 24% / 80%);
-  --dyn-control: hsl(0 0% 100%);
-  --dyn-control-hover: hsl(0 0% 85%);
-  --dyn-accent: #0a6cff;
+  --dyn-control: var(--gm3-surface-lowest);
+  --dyn-control-hover: var(--gm3-surface-container);
+  --dyn-accent: var(--gm3-primary);
   --dyn-shadow-2: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 6%);
   --dyn-shadow-4:
     0 34px 50px -20px rgb(0 0 0 / 14%),
@@ -256,6 +256,10 @@
   background: var(--dyn-control);
   color: var(--dyn-text-1);
   box-shadow: var(--dyn-shadow-2);
+  /* 涟漪（1.2.6 v046）：裁成胶囊 + 独立层叠上下文，波纹落在底色之上、文字之下 */
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
@@ -293,6 +297,9 @@
   background: var(--dyn-control);
   color: var(--dyn-text-1);
   box-shadow: var(--dyn-shadow-2);
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
   cursor: pointer;
   transition:
     background 160ms var(--bili-ease, ease),
@@ -324,11 +331,11 @@
 .dyn-root.is-night {
   --dyn-border: rgb(131 131 145 / 16%);
   --dyn-surface: rgb(51 54 59 / 68%);
-  --dyn-canvas: #1f2125;
+  --dyn-canvas: #1E1F22;
   --dyn-text-1: hsl(220 13% 95%);
   --dyn-text-2: hsl(220 13% 85% / 90%);
-  --dyn-control: #33363b;
-  --dyn-control-hover: #3d4046;
+  --dyn-control: #28292C;
+  --dyn-control-hover: #333538;
   --dyn-shadow-4:
     0 34px 50px -20px rgb(0 0 0 / 14%),
     0 32px 45px -12px rgb(0 0 0 / 12%),
@@ -374,133 +381,4 @@
   .dyn-spinner {
     animation-duration: 1.6s;
   }
-}
-
-/* ===== 全屏看图器（在悬浮窗里点动态图片时） =====
-   动态悬浮窗里的图在 iframe 里，B 站自己的 PhotoSwipe 只能铺满 iframe（也就是悬浮窗那一块）。
-   这一层由父页面自己画：覆盖整个浏览器窗口，图片从点击位置 FLIP 放大。
-   背景的模糊 / 明暗由 JS 按「高级材质 → 材质（评论区图片背景）」的同一套参数写进行内样式，
-   和视频评论区点图的效果一致。 */
-.dyn-viewer {
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  visibility: hidden;
-  pointer-events: none;
-  /* **关闭时 visibility 要延迟**：摘掉 is-open 的那一刻如果立刻 hidden，图片缩回 / 背景淡出
-     两条动画会被当场掐掉 —— 表现就是「只有打开动效，没有关闭动效」（用户报的）。
-     320ms = 图片缩回 290ms + 一点余量。打开时由 `.is-open` 那条 0s 覆盖，不会延迟显示。 */
-  transition: visibility 0s linear 320ms;
-}
-
-.dyn-viewer.is-open {
-  visibility: visible;
-  pointer-events: auto;
-  transition: visibility 0s;
-}
-
-/* 背景单独一层：backdrop-filter 采样的是它下面的一切（悬浮窗 + 页面）。
-   **不要给 `.dyn-viewer` 自己做 opacity 过渡** —— 祖先透明度 < 1 会成为背景根，
-   backdrop-filter 就采样不到后面的内容了（整层会变成一块纯色）。 */
-.dyn-viewer__backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 86%);
-  opacity: 0;
-  transition: opacity 200ms var(--bili-ease, ease);
-}
-
-.dyn-viewer.is-open .dyn-viewer__backdrop {
-  opacity: 1;
-}
-
-/* 图片：位置 / 尺寸由 JS 按「铺满视口」算好，FLIP 走 Web Animations 的 transform */
-.dyn-viewer__img {
-  position: absolute;
-  display: block;
-  max-width: none;
-  max-height: none;
-  opacity: 0;
-  transform-origin: center center;
-  will-change: transform;
-  border-radius: 4px;
-  box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
-}
-
-.dyn-viewer__nav {
-  position: absolute;
-  top: 50%;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  place-items: center;
-  background: rgb(255 255 255 / 14%);
-  color: #fff;
-  cursor: pointer;
-  transform: translateY(-50%);
-  backdrop-filter: blur(8px);
-  transition:
-    background 160ms var(--bili-ease, ease),
-    transform 160ms var(--bili-ease, ease);
-}
-
-.dyn-viewer__nav:hover {
-  background: rgb(255 255 255 / 26%);
-}
-
-.dyn-viewer__nav:active {
-  transform: translateY(-50%) scale(0.94);
-}
-
-.dyn-viewer__nav.is-prev {
-  left: 20px;
-}
-
-.dyn-viewer__nav.is-next {
-  right: 20px;
-}
-
-.dyn-viewer__count {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 42%);
-  color: #fff;
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-.dyn-viewer__close {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  display: grid;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  place-items: center;
-  background: rgb(255 255 255 / 14%);
-  color: #fff;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: background 160ms var(--bili-ease, ease);
-}
-
-.dyn-viewer__close:hover {
-  background: rgb(255 255 255 / 26%);
-}
-
-.dyn-viewer__close svg {
-  display: block;
-  width: 18px;
-  height: 18px;
 }

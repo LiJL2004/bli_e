@@ -54,6 +54,137 @@
   --g-dark-primary-state-press: rgba(138, 180, 248, 0.16);
 }
 
+/* ===== GM3 颜色令牌：全站唯一基调（1.2.6 v046） =====
+   以设置面板（panel.css 里那套 `--gm3-*`）为基准，抽成**页面级**的一份 —— 面板在 Shadow DOM
+   里，靠它自己那份就够；页面上的自绘组件（顶栏 / 浮钮 / 轮盘 / 悬浮窗 / 看图器 / ⚙）与
+   B 站原生覆盖（m3HostTheme.css）都读这一份。自定义属性会跨 Shadow 边界继承，所以
+   浮钮 / 轮盘 / 悬浮窗这些 shadow 里也能直接 `var(--gm3-*)`。
+
+   换肤只改这一处：将来要按种子色算，把这里的每个值改成
+   `var(--md-sys-color-xxx)` 即可（引擎已经在写那批变量），所有按钮一次全变。
+   **这一版不做多色切换** —— 统一 Google 蓝，先把观感打磨完整。
+
+   夜间：挂在 `html.bili-elite-night` 上（与 night.css 同一个闸门），比逐个组件写
+   `.is-night` 稳 —— 漏掉一处就会在深底上留一块亮蓝。 */
+:root {
+  --gm3-primary: #0B57D0;
+  --gm3-primary-hover: #0842A0;
+  --gm3-primary-active: #062E6F;
+  --gm3-on-primary: #FFFFFF;
+  /* 容器色按用户给的对照表（1.2.6 v047 对调过一次）：
+       Primary Container  = #C2E7FF / #001D35  ← 高频按钮与徽章用这个
+       Secondary Container= #D3E3FD / #041E49
+     深蓝 #0B57D0 只留给「极少数全局主操作 + 文字高亮」，大面积实心会显得又重又硬。 */
+  --gm3-primary-container: #C2E7FF;
+  --gm3-on-primary-container: #001D35;
+  --gm3-secondary-container: #D3E3FD;
+  --gm3-on-secondary-container: #041E49;
+
+  --gm3-surface: #F0F4F9;
+  --gm3-surface-lowest: #FFFFFF;
+  --gm3-surface-low: #F8FAFD;
+  --gm3-surface-container: #E9EEF6;
+  --gm3-surface-container-high: #E1E8F2;
+  --gm3-surface-variant: #DDE3EA;
+  /* 顶栏搜索框悬停底 / 浮层投影：原先写在 selfTopbar.css 的局部令牌里，
+     收进来之后顶栏不必再自己抄一份（也就不会在夜间跟页面脱节） */
+  --gm3-surface-hover: #E9EEF6;
+  --gm3-shadow-pop:
+    0 1px 3px rgba(0, 0, 0, 0.10),
+    0 8px 28px 4px rgba(0, 0, 0, 0.14);
+
+  --gm3-on-surface: #1F1F1F;
+  --gm3-on-surface-variant: #444746;
+  --gm3-on-surface-muted: #747775;
+  --gm3-outline: #747775;
+  --gm3-outline-variant: rgba(68, 71, 70, 0.14);
+  --gm3-divider: rgba(68, 71, 70, 0.11);
+
+  /* 状态层：M3 的 hover 8% / 按下 12%（面板那套是 6% / 10%，两者都在规范区间内；
+     页面上的原生按钮块头大，用 8% / 12% 才看得清） */
+  --gm3-state-hover: rgba(31, 31, 31, 0.08);
+  --gm3-state-active: rgba(31, 31, 31, 0.12);
+  --gm3-primary-state-hover: rgba(11, 87, 208, 0.08);
+  --gm3-primary-state-active: rgba(11, 87, 208, 0.14);
+  /* 主色投影 / 外环（选中胶囊的辉光、焦点环）：单独给一个能直接填的 rgba，
+     免得每处都写 `rgba(11, 87, 208, …)` 这种散落的硬编码 */
+  --gm3-primary-glow: rgba(11, 87, 208, 0.28);
+
+  /* 字体：面板 / 顶栏 / 浮层统一用 Google Sans，取不到就退回系统无衬线 */
+  --gm3-font: "Google Sans", "Google Sans Text", Roboto, -apple-system, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  --gm3-radius-pill: 999px;
+  --gm3-radius-card: 16px;
+  --gm3-radius-btn: 20px;
+  --gm3-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.bili-elite-night {
+  --gm3-primary: #A8C7FA;
+  --gm3-primary-hover: #8AB4F8;
+  --gm3-primary-active: #D3E3FD;
+  --gm3-on-primary: #062E6F;
+  /* 夜间 Tonal：主容器 #0842A0 / 前景 #D3E3FD（用户指定），次级容器保持 #004A77 */
+  --gm3-primary-container: #0842A0;
+  --gm3-on-primary-container: #D3E3FD;
+  --gm3-secondary-container: #004A77;
+  --gm3-on-secondary-container: #C2E7FF;
+
+  --gm3-surface: #131314;
+  --gm3-surface-lowest: #0E0E0F;
+  --gm3-surface-low: #1B1B1D;
+  --gm3-surface-container: #1E1F22;
+  --gm3-surface-container-high: #28292C;
+  --gm3-surface-variant: #333538;
+  --gm3-surface-hover: #28292C;
+  --gm3-shadow-pop:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    0 10px 30px 4px rgba(0, 0, 0, 0.42);
+
+  --gm3-on-surface: #E3E3E3;
+  --gm3-on-surface-variant: #C4C7C5;
+  --gm3-on-surface-muted: #8E918F;
+  --gm3-outline: #8E918F;
+  --gm3-outline-variant: rgba(255, 255, 255, 0.12);
+  --gm3-divider: rgba(255, 255, 255, 0.08);
+
+  --gm3-state-hover: rgba(227, 227, 227, 0.08);
+  --gm3-state-active: rgba(227, 227, 227, 0.12);
+  --gm3-primary-state-hover: rgba(168, 199, 250, 0.10);
+  --gm3-primary-state-active: rgba(168, 199, 250, 0.16);
+  --gm3-primary-glow: rgba(168, 199, 250, 0.26);
+}
+
+/* ===== Material 3 体系里与颜色无关的那一半（1.2.6 v044） =====
+   Shape / Motion 是常量，不需要按种子色算，所以留在 CSS 里；颜色角色
+   （`--md-sys-color-*`）由 m3ThemeEngine 按种子色写进 <html>，这里不给默认值 ——
+   两处都写会变成两份会各自漂移的真相。
+   圆角阶梯与 `--bili-radius-*`（8 / 12 / 16）本来就是对得上的，只是名字不同。 */
+:root {
+  --md-sys-shape-corner-xs: 4px;
+  --md-sys-shape-corner-sm: 8px;
+  --md-sys-shape-corner-md: 12px;
+  --md-sys-shape-corner-lg: 16px;
+  --md-sys-shape-corner-xl: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  --md-sys-motion-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* 只在悬浮层 / 弹窗 / FAB 上用；卡片优先靠 surface 层级（Tonal Elevation）分层 */
+  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px 1px rgba(0, 0, 0, 0.05);
+  --md-sys-elevation-2: 0 1px 2px rgba(0, 0, 0, 0.1), 0 2px 6px 2px rgba(0, 0, 0, 0.06);
+  --md-sys-elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    /* 系统要求「减少动态效果」时，弹性曲线退化成标准曲线（位移本身由各模块自己跳过） */
+    --md-sys-motion-expressive: cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none !important;

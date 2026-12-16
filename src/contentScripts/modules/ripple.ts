@@ -81,8 +81,15 @@ function releaseStyle(root: EventTarget): void {
  *
  * @param root 事件委托的根：设置面板传 shadow root，顶栏传 `document`
  * @param selector 命中哪些元素；默认是设置面板那套 `RIPPLE_TARGETS`
+ * @param exclude 可选：命中它的目标**整颗都不铺**（用于「点了就把宿主摘掉」的按钮，
+ *   例如会话项的删除 ×：整行涟漪刚炸开，那一行就没了）。写在这里而不是让调用方
+ *   自己加 pointerdown 拦截 —— installRipple 挂在 document 捕获阶段，后来者拦不住它。
  */
-export function installRipple(root: EventTarget, selector: string = RIPPLE_TARGETS): () => void {
+export function installRipple(
+  root: EventTarget,
+  selector: string = RIPPLE_TARGETS,
+  exclude?: string,
+): () => void {
   // 系统开了「减弱动态效果」就整个不装：宁可没有涟漪，也不违背可访问性设置
   if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     return () => {}
@@ -96,6 +103,13 @@ export function installRipple(root: EventTarget, selector: string = RIPPLE_TARGE
     // 同源 iframe / 另一个 realm 的元素不能用 instanceof Element 判，
     // 鸭子类型最稳（仓库里同源 iframe 踩过这个坑）
     if (!el || typeof el.closest !== 'function')
+      return null
+    // 顶栏历史胶囊里那颗删除叉：点它是「删掉这一颗」，胶囊随后就被摘掉了，
+    // 再在整颗胶囊上炸一圈涟漪等于给一个正在消失的节点做反馈（1.2.6 v065）
+    if (el.closest('.tb-sp-chip-del'))
+      return null
+    // 调用方另指定的排除项（会话项的删除 × 同理：那一行马上就没了）
+    if (exclude && el.closest(exclude))
       return null
     return el.closest(selector) as HTMLElement | null
   }

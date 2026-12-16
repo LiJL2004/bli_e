@@ -63,6 +63,22 @@ html.bili-elite-night.bili-elite-video-beta {
   --bili-vb-desc-hover: #313438;
 }
 
+/* ===== 0. 全屏底色：和首页内容区同一个值 =====
+   首页那块浅灰（`#f8f9fa`）不是 body 画的 —— 它来自 B 站自己的 `.bili-feed4-layout`；
+   而 `body` 的底色是 `var(--bg1)`，日间等于 `--Wh0` = **纯白**（见 s1 的 light.css）。
+   于是首页看着是浅灰、播放页和搜索页是纯白：自绘顶栏（底色也是 `#f8f9fa`）压在纯白上，
+   顶栏下面就多出一条「比内容区更灰的横带」。
+
+   这里把播放页的 `body` 和主容器 `#mirror-vdcon` 一起刷成同一个值 —— 实测内容区
+   露出的其实是 `#f1f2f3`（不是 body 的白），说明中间还有一层铺了底，只改 body 不够。
+   两层都写，无论那层底挂在哪都不会露出来。顶栏下面、播放器两侧、右栏底下就接成一片。
+   **夜间不接管**：B 站自己的底色在夜间已经是深色，再刷浅灰会亮瞎。
+   `!important` 必须带 —— `body,html{background:var(--bg1)}` 那条在 B 站样式表里。 */
+html.bili-elite-video-beta:not(.bili-elite-night) body,
+html.bili-elite-video-beta:not(.bili-elite-night) :is(#mirror-vdcon, .video-container-v1, .playlist-container) {
+  background-color: #f8f9fa !important;
+}
+
 /* ===== 1. 页面容器：去封顶、去居中，左右只留窄栏 =====
    左右 padding 是同一个数。别为了「视觉等宽」去扣右侧的滚动条宽度 —— 滚动条 17px 比
    gutter 还宽，扣完右侧 padding 就变 0，右栏直接贴在窗口边缘上（见 videoBeta.ts 的 measure()）。
@@ -71,7 +87,7 @@ html.bili-elite-night.bili-elite-video-beta {
    半顶栏时左栏上移 64px，顶部留 10px 是给窗口边缘的呼吸；非半顶栏时顶栏还实打实占着
    上方那 64px，再留 10px 就是顶栏和画面之间一条白缝 —— 用户要求去掉，所以那种模式下
    这个变量是 0（由 videoBeta.ts 的 measure 按半顶栏状态写）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #mirror-vdcon.video-container-v1 {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #mirror-vdcon:is(.video-container-v1, .playlist-container) {
   max-width: none !important;
   width: 100% !important;
   box-sizing: border-box !important;
@@ -85,7 +101,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #mirror-vdcon.video-con
    B 站的数字来自 #setSizeStyle，这里靠特异性压过去。
    宽屏 / 网页全屏 / 全屏（沉浸式）时不接管：那三种模式 B 站自己会算一套尺寸，
    两边同时写会把播放器卡在错误的大小上（见 videoBeta.ts 的 ROOT_IMMERSIVE）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) {
   width: var(--bili-vb-left) !important;
   flex: none !important;
 }
@@ -97,7 +113,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container {
    （负值不动）。兜底给 `auto` 而不是某个像素值：变量缺了宁可「这一帧不钉」，也别把左栏
    钉在一个猜出来的位置上（左栏比视口高时正确值是负数，猜成正数会让它卡在半空）。
    只在 `.scroll-sticky` 上写 —— 没挂这个类时左栏还是 relative，top 会被当成偏移量把整栏推下去。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-half):not(.bili-elite-vb-immersive) .left-container.scroll-sticky {
+html.bili-elite-video-beta:not(.bili-elite-vb-half):not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left).scroll-sticky {
   top: var(--bili-vb-left-top, auto) !important;
 }
 
@@ -189,7 +205,7 @@ html.bili-elite-video-beta.bili-elite-vb-round .bpx-player-video-area {
    右栏宽度**只在窗口态**接管。宽屏 / 网页全屏下 B 站自己算一套（宽屏实测 411px），
    我们还按 620 压过去的话，B 站按自己的窗口宽度算出来的播放器（1910）会横穿到右栏上
    —— 用户看到的「宽屏模式乱掉」就是它（截图里推荐卡被压成一条、还压在画面底下）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.right-container, .playlist-container--right) {
   width: var(--bili-vb-rail) !important;
   margin-left: var(--bili-vb-gap) !important;
 }
@@ -198,8 +214,60 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container {
    被 sticky 挪到左栏、不再占右栏的流，于是它变成顶栏下面一条凭空的空白
    （用户截图：「接下来播放」离顶栏还有一段距离）。清掉之后推荐列表顶到和左栏播放器
    同一条水平线上 —— 右栏的 gutter 本来就是上下共用的，别再单独留一层。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container-inner .rcmd-tab > .recommend-list-v1 {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.right-container-inner, .playlist-container--right) .rcmd-tab > .recommend-list-v1 {
   margin-top: 0 !important;
+}
+
+/* 右栏列表里的横向分隔线全部去掉（1.2.6 v014 起，用户两次截图要求）。
+   三处来源不同，颜色 / 画法也不一样，所以不能只按一个类名写：
+     1) 播放列表页 `/list/…`：推荐列表外面那层 `.recommend-list-container` 自带
+        `border-top: 1px solid #f1f2f3`，画在「播放列表模块」和「推荐卡」之间
+        （用户截图 2：蓝色当前集下面那条线）；
+     2) 普通播放页合集 / 选集模块的表头 `.video-pod__header .header-bottom`
+        自带 `border-bottom: 1px solid #e3e5e7`，画在「N 万播放 / 简介」那一行下面；
+     3) 普通播放页 `.next-play` 里的 `<div class="split-line">` —— **不是边框，是一个
+        412×1 的 div + `background: #e3e5e7`**，夹在「接下来播放」第一张卡和后面的列表之间
+        （用户截图 1 就是它；v014 只找 border 所以漏了，v015 补上）。
+   卡片本身（`.video-page-card-small` / `.recommend-video-card`）在现有版本上不画线，
+   但 B 站 A/B 里见过给卡片挂 `border-bottom` 的版本，一起兜住。
+   **下面这条（border 那几处）用 `transparent` 而不是 `border: 0`**：宽度留着，去掉线不会让
+   任何一块少 1px（否则列表整体会上移 1px，滚动位置也跟着跳）。
+   例外是 `.split-line` —— 它是一条独立 div，要的就是连那 1px 一起收掉，见下一条。 */
+html.bili-elite-video-beta :is(.right-container, .playlist-container--right) :is(
+  .recommend-list-container,
+  .recommend-list-v1,
+  .recommend-list-v1 > *,
+  .video-pod__header .header-bottom,
+  .video-page-card-small,
+  .recommend-video-card
+) {
+  border-top-color: transparent !important;
+  border-bottom-color: transparent !important;
+}
+
+/* `.split-line` 是独立的 div，线在 background 上，跟上一条的 border 不是一回事。
+   **整条不要**（`display: none`）：它没有别的用途，留着那 1px 会让前后间距差 1px。
+   它在 `.next-play` 里的位置是「标题 + 第一张卡 + 分隔线」，`.next-play` 后面紧跟
+   `.rec-list`（其余推荐卡）。 */
+html.bili-elite-video-beta :is(.right-container, .playlist-container--right) .split-line {
+  display: none !important;
+}
+
+/* 「接下来播放」那张卡 → 下面 `.rec-list` 第一张卡，间距要和列表里其它卡之间一样（12px）。
+   实测原来是 31px：卡自带 `margin-bottom: 12px` + 1px 分隔线 + `.rec-list` 的
+   `margin-top: 18px`。线整条去掉之后还剩 12 + 18 = 30，所以把 `.rec-list` 的上外边距归零 ——
+   卡片自带的 12px 正好补齐，量出来 12 / 12 / 12（用户：「删掉灰线后与下面推荐视频距离不统一」）。 */
+html.bili-elite-video-beta :is(.right-container, .playlist-container--right) .next-play + .rec-list {
+  margin-top: 0 !important;
+}
+
+/* 播放列表页 `/list/…`：那条线拿掉之后，「播放列表模块 → 第一张推荐卡」之间剩下
+   `margin-top: 22px + padding-top: 20px + 1px 边框` = 43px，中间什么都没有，看着就是一段
+   凭空的空白（用户：「距离过大，缩小距离」）。收成 22 + 20 → 0 + 14：留下的 15px 和右栏
+   卡片之间那 12px 是一个量级，模块之间还能看出分层。 */
+html.bili-elite-video-beta :is(.right-container, .playlist-container--right) .recommend-list-container {
+  margin-top: 0 !important;
+  padding-top: 14px !important;
 }
 
 /* 推荐卡封面：B 站原样 141×80，在右栏里又小又扁。v009 放到 172×97，v010 再放到
@@ -214,8 +282,13 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container-inner 
    封面大小」那条滑块（railCardConfig.ts）。**必须乘在整条 clamp 上、不能只改上限 320**：
    窄窗口下真正生效的是中间那个 58%，只抬上限的话拖滑块一点反应都没有。
    滑块默认 220px（倍率 0.6875），也就是 clamp 实际退化成 clamp(131px, 40%, 220px)；
-   滑块拖到 320 时倍率正好是 1，这一行与 1.1.5 之前逐字节等价。 */
-html.bili-elite-video-beta .video-page-card-small .pic-box {
+   滑块拖到 320 时倍率正好是 1，这一行与 1.1.5 之前逐字节等价。
+
+   **1.2.6 v013 起 `:is(..., .recommend-video-card)`**：播放列表页 `/list/…` 的右栏推荐用的是
+   另一个组件（`.recommend-video-card > .card-box > .pic-box + .info`，结构一样但类名不同），
+   封面链路是 `.pic-box > a.rcmd-cover > .rcmd-cover-img.b-img > img` —— 那两层也要一起放开，
+   否则盒子放大了、图还锁在 141×80（和 v009 漏掉 `.framepreview-box` 是同一个坑）。 */
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box {
   width: calc(clamp(190px, 58%, 320px) * var(--bili-vb-cover-scale, 1)) !important;
   height: auto !important;
   /* 比例照抄 B 站原版那张卡（141×80 = 1.7625），只放大不改比例 ——
@@ -223,22 +296,24 @@ html.bili-elite-video-beta .video-page-card-small .pic-box {
   aspect-ratio: 141 / 80;
 }
 
-html.bili-elite-video-beta .video-page-card-small .pic-box .framepreview-box,
-html.bili-elite-video-beta .video-page-card-small .pic-box .video-awesome-img {
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .framepreview-box,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .video-awesome-img {
   width: 100% !important;
   height: 100% !important;
   left: 0 !important;
   top: 0 !important;
 }
 
-html.bili-elite-video-beta .video-page-card-small .pic-box .pic,
-html.bili-elite-video-beta .video-page-card-small .pic-box .b-img,
-html.bili-elite-video-beta .video-page-card-small .pic-box img {
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .pic,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .b-img,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .rcmd-cover,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .rcmd-cover-img,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box img {
   width: 100% !important;
   height: 100% !important;
 }
 
-html.bili-elite-video-beta .video-page-card-small .pic-box img {
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box img {
   object-fit: cover;
 }
 
@@ -250,17 +325,17 @@ html.bili-elite-video-beta .video-page-card-small .pic-box img {
      2. 竖屏视频（实测 392×854）在 190×107 里 contain，左右两条大黑边。
    所以把整条链都撑满封面、视频按 cover 裁（跟封面同一套视觉）。
    这条链上每一层都得写：B 站给 .bpx-docker 定的是 190px，只放开最外面没用。 */
-html.bili-elite-video-beta .video-page-card-small .pic-box .v-recommend-inline-player,
-html.bili-elite-video-beta .video-page-card-small .pic-box .bpx-docker,
-html.bili-elite-video-beta .video-page-card-small .pic-box .bpx-player-container,
-html.bili-elite-video-beta .video-page-card-small .pic-box .bpx-player-primary-area,
-html.bili-elite-video-beta .video-page-card-small .pic-box .bpx-player-video-area,
-html.bili-elite-video-beta .video-page-card-small .pic-box video {
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .v-recommend-inline-player,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .bpx-docker,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .bpx-player-container,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .bpx-player-primary-area,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box .bpx-player-video-area,
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box video {
   width: 100% !important;
   height: 100% !important;
 }
 
-html.bili-elite-video-beta .video-page-card-small .pic-box video {
+html.bili-elite-video-beta :is(.video-page-card-small, .recommend-video-card) .pic-box video {
   object-fit: cover !important;
 }
 
@@ -274,7 +349,7 @@ html.bili-elite-video-beta .rcmd-tab-switcher {
    第 2 列 auto：宽度由操作栏自己决定（它里面是几个定宽的按钮，宽度不随窗口变）。
 
    行序：1 播放器 / 2 标题 / 3 UP 主 + 操作栏 / 4 简介灰卡 / 5 资源块 / 6 评论 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
@@ -290,7 +365,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #playerWrap {
    `#viewbox_report` 用 display: contents —— 它自己不再生成盒子，里面的
    `.video-info-title` / `.video-info-meta` 直接变成左栏栅格的 item。
    这是为了把「播放数据」放进简介卡里而**不搬 DOM**，原因见第 7 节。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #viewbox_report {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#viewbox_report, .video-info-container) {
   display: contents !important;
 }
 
@@ -387,8 +462,8 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-topics-on
 
    右栏两层都别再当 containing block —— `.right-container-inner` 是 sticky，
    不让它降级的话绝对定位的参照物会跟着它走。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container,
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container-inner {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.right-container, .playlist-container--right),
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.right-container-inner, .playlist-container--right) {
   position: static !important;
 }
 
@@ -396,7 +471,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container-inner 
    margin-bottom 再把这截空间收回，两个值一抵消右栏的排版一个像素都不变。
    但子元素的上外边距会跟父元素**合并**（整条右栏被推下去 627px），所以右栏得自己变成 BFC。
    用 flow-root 而不是 overflow: hidden —— 后者会把卡片裁掉。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container-inner {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.right-container-inner, .playlist-container--right) {
   display: flow-root;
 }
 
@@ -415,7 +490,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .right-container-inner 
    左栏根本没有 sticky top，卡片也就钉不住 —— 用户看到的「UP 主控件被滚轮带走」。
    行内样式优先级天然高于这里，B 站一写就接管，不会打架。值由 videoBeta.ts 写进
    `--bili-vb-left-top`（= min(视口高 − 左栏高, 顶栏高)，和 B 站那个公式一致）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) {
   align-self: flex-start !important;
   top: var(--bili-vb-left-top, auto);
 }
@@ -454,7 +529,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .up-panel-container {
    的那一瞬间，卡片必须一起停止钉住。这一条不经过 JS，所以「观察器失联 / 变量僵死」也拖不住它 ——
    否则卡片会拿着上一次的 `--up-top` 钉在半空、压着评论区（用户报的「UP 主信息控件悬浮」）。
    常规清理在 videoBeta.ts 的 syncUpPin（它管 room 归 0 那种情况，CSS 判不出来）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container:not(.scroll-sticky) ~ .right-container .up-panel-container {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left):not(.scroll-sticky) ~ :is(.right-container, .playlist-container--right) .up-panel-container {
   top: auto !important;
 }
 
@@ -467,7 +542,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive):not(.bili-elite-vb-up-r
 }
 
 /* 左栏第 3 行给卡片留出位置。伪元素是 grid item、不进 DOM，水合期间随便用。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container::before {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left)::before {
   content: '';
   grid-row: 3;
   grid-column: 1;
@@ -535,25 +610,41 @@ html.bili-elite-video-beta .up-panel-container .up-avatar-wrap .bili-avatar {
    会从 426 长到 436（B 站右侧那块内容晚到 10px）。列一变宽、第 1 列就变窄，整排
    点赞 / 投币 / 收藏 会跟着跳一下 —— 用户看到的是「UP 主信息加载完，操作栏又动了一下」。
    四个 `.toolbar-left-item-wrap` 是**固定 92px**，总宽跟稿件无关，所以按实测的最终宽度
-   先把位置占住（92 × 4 + 内部间距 68）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #arc_toolbar_report {
+   先把位置占住（92 × 4 + 内部间距 68）。
+
+   **为什么还要 padding-left: 360px + margin-left: -360px（1.3.0 v012）**：
+   B 站给操作栏算 `miniSize` 时读的是 `#arc_toolbar_report.clientWidth`（VideoToolbar 的
+   handleToolbarMiniSize），阈值 = 左组宽(503) + 分享(128) + 24 + 定制互动入口(142) + AI 助手(110)
+   ≈ 907（有 TOY 入口时）。命中 miniSize 后「稿件举报」是 v-if 直接不渲染、「记笔记」内层 v-show
+   藏掉 —— 我们这一格以前只有 551 宽，永远命中，于是这两颗只有进全屏（我们的布局规则关掉、
+   B 站按整行原宽去量）才出现。盒宽垫到 907 以上、负 margin 把栅格占位抵消回内容宽度：
+   clientWidth 够阈值了，栅格第 2 列仍只按内容（约 727）算，按钮位置一个像素不动。
+   多出来的那 360px 是透明留白、落在 UP 卡那一列上 —— 容器不吃事件（pointer-events: none），
+   只有里面的两组按钮吃（下一条规则），不会挡住 UP 卡的关注键。 */
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#arc_toolbar_report, .video-toolbar-container) {
   grid-row: 3;
   grid-column: 2;
   min-width: 436px;
   align-self: center;
   justify-content: flex-end;
   margin-top: 8px;
-  padding: 0 !important;
+  margin-left: -360px;
+  padding: 0 0 0 360px !important;
+  pointer-events: none;
   border-bottom: none !important;
   /* 播放数据是异步到的（「1.2万」→「1.3万」宽度会变），等宽数字让这一排少抖两下 */
   font-variant-numeric: tabular-nums;
+}
+
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#arc_toolbar_report, .video-toolbar-container) > * {
+  pointer-events: auto;
 }
 
 /* 操作栏**右侧那块**（「更多」省略号）从 26px 长到 36px，而整行是 flex-end 对齐 ——
    右边一长，左边那四个按钮就整体被推走 10px（实测 591 → 581）。
    给它一个固定的最小宽度，第一帧就按最终尺寸排，之后谁长都不影响左边。
    这个块是定宽图标按钮，跟稿件无关。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #arc_toolbar_report .video-toolbar-right {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right {
   min-width: 36px;
   justify-content: flex-end;
 }
@@ -732,7 +823,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-multi .up
    改成按顶边排，10 = 8（卡片顶边相对第 3 行顶边的偏移，也就是 UP_GAP）
    + 20（头像 40 的中线）− 18（按钮 36 的一半），中线正好压在头像中线上。
    （窄窗口那条媒体查询里操作栏会退回单独一行，那边另有一条把它改回去。） */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-multi #arc_toolbar_report {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-multi :is(#arc_toolbar_report, .video-toolbar-container) {
   align-self: start;
   margin-top: 10px;
 }
@@ -749,7 +840,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-multi #ar
 
    底色用 B 站自己的 --graph_bg_thin（浅色 #F6F7F8 / 夜间自动转深），别写死 #F0F5FF ——
    参考稿那张卡带一点蓝调，但夜间模式下浅蓝底会把整块文字压得没法读。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #v_desc {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#v_desc, .video-desc-container) {
   grid-row: 4;
   grid-column: 1 / -1;
   box-sizing: border-box;
@@ -829,8 +920,8 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .video-info-meta::after
 }
 
 /* 简介正文：卡片自己有 padding，正文别再自带外边距（B 站给了 8~12px） */
-html.bili-elite-video-beta #v_desc .basic-desc-info,
-html.bili-elite-video-beta #v_desc .desc-info {
+html.bili-elite-video-beta :is(#v_desc, .video-desc-container) .basic-desc-info,
+html.bili-elite-video-beta :is(#v_desc, .video-desc-container) .desc-info {
   margin: 0 !important;
 }
 
@@ -842,7 +933,7 @@ html.bili-elite-video-beta #v_desc .desc-info {
    这里把「除已知块以外的直接子元素」一律当互动卡处理：钉在第 5 行、补 10px 上间距，
    资源块和评论依次顺延。没有互动卡时第 5 行是空的（高度 0），排版一个像素都不变。
    `::before` 那个占位伪元素不是元素，不会被这条命中。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container > :not(#playerWrap):not(#viewbox_report):not(#arc_toolbar_report):not(#v_desc):not(#commentapp):not(.video-resource-list):not(.video-tag-container):not(.bgm-entry):not(.ad-report) {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) > :not(#playerWrap):not(:is(#viewbox_report, .video-info-container)):not(:is(#arc_toolbar_report, .video-toolbar-container)):not(:is(#v_desc, .video-desc-container)):not(#commentapp):not(.video-resource-list):not(.video-tag-container):not(.bgm-entry):not(.ad-report) {
   grid-row: 5;
   grid-column: 1 / -1;
   margin-top: 10px !important;
@@ -865,36 +956,44 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #commentapp {
 }
 
 /* ===== 8. 窄窗口兜底：操作栏排不进 UP 主那一行 =====
-   操作栏里那几颗按钮是定宽的（4~6 颗 ≈ 496~706px），窗口一窄，UP 主那一列就只剩两三百像素，
-   名字会被截断。1120 以下让它退回单独一行（就是 B 站原本的上下结构），
-   后面的块整体下移一行。 */
-@media (max-width: 1120px) {
+   操作栏里那几颗按钮是定宽的（左组 4 颗胶囊 ~503 + 右组 4 颗圆键 ~212 ≈ 727px），
+   窗口一窄，UP 主那一列就只剩两三百像素，名字会被截断。1560 以下让它退回单独一行
+   （就是 B 站原本的上下结构），后面的块整体下移一行。
+   为什么是 1560：左栏宽 ≈ 0.67 × 视口 − 30，扣掉 ~727 的操作栏还要给 UP 卡留 ~280
+   （头像 48 + 名字 / 粉丝 + 关注键 78 + 间距）→ 视口约 1548，取整到 1560。
+
+   单独一行时同样要把盒宽垫高：padding-right: 140 + margin-right: -140 —— 栅格占位仍是
+   整行宽（内容盒没变宽，左组贴左、右组贴右），clientWidth 却多了 140。1366 视口左栏只有
+   ~885，不垫的话差 20 多像素够不到 B 站 907 的 miniSize 阈值，举报 / 记笔记又会被收进
+   「更多」菜单（见 §5 操作栏那条注释）。 */
+@media (max-width: 1560px) {
   /* 这几个选择器必须和基础规则**同样带 `:not(.bili-elite-vb-immersive)`**：
      v017 给基础规则加了这个 :not 之后特异性高了一档，媒体查询里没加，于是整条被压住、
      窄窗口下操作栏还留在第 2 列（436px），第 1 列只剩一百多像素 —— UP 主卡片被挤成竖条。 */
-  html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #arc_toolbar_report {
+  html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#arc_toolbar_report, .video-toolbar-container) {
     grid-row: 4;
     grid-column: 1 / -1;
     align-self: auto;
-    justify-content: flex-start;
-    margin-top: 10px;
+    justify-content: space-between;
+    margin: 10px -140px 0 0;
+    padding: 0 140px 0 0 !important;
   }
 
   /* 窄窗口下操作栏本来就退回单独一行（上面那条），§6.5 给多人卡片写的
      「按顶边排 + 6px」在这里没有意义，改回居中那套，免得它贴着行顶。 */
-  html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-multi #arc_toolbar_report {
+  html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-multi :is(#arc_toolbar_report, .video-toolbar-container) {
     align-self: auto;
     margin-top: 10px;
   }
 
   /* 播放数据和简介卡是「叠在第 4 行」的一对，整体下移到第 5 行，别拆开 */
   html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .video-info-meta,
-  html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #v_desc {
+  html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#v_desc, .video-desc-container) {
     grid-row: 5;
   }
 
   /* 互动卡（投票 / 评分…）跟着整块下移一行，同样别拆开 */
-  html.bili-elite-video-beta:not(.bili-elite-vb-immersive) .left-container > :not(#playerWrap):not(#viewbox_report):not(#arc_toolbar_report):not(#v_desc):not(#commentapp):not(.video-resource-list):not(.video-tag-container):not(.bgm-entry):not(.ad-report) {
+  html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) > :not(#playerWrap):not(:is(#viewbox_report, .video-info-container)):not(:is(#arc_toolbar_report, .video-toolbar-container)):not(:is(#v_desc, .video-desc-container)):not(#commentapp):not(.video-resource-list):not(.video-tag-container):not(.bgm-entry):not(.ad-report) {
     grid-row: 6;
   }
 
@@ -1105,11 +1204,11 @@ html.bili-elite-video-beta.bili-elite-vb-immersive .bili-elite-vb-topics {
    它判定「不需要折叠」，原版「展开更多」按钮直接不渲染。用户报的「原版展开按钮被删了」就是这条。
 
    状态类挂在 `<html>` 上而不是 `#v_desc` 上：Vue 换掉那个节点时类不会丢。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-nodesc #v_desc {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-nodesc :is(#v_desc, .video-desc-container) {
   display: block !important;
 }
 
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-nodesc #v_desc::before {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-nodesc :is(#v_desc, .video-desc-container)::before {
   content: '~';
   display: block;
   font-size: 14px;
@@ -1128,11 +1227,22 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-nodesc #v
    `checkIfDescInfoCanBeFolded` 量的是渲染高度，我们只会让它「变高到自然高度」—— 那种情况下
    B 站本来就该判「不需要折叠」。真正要避免的是把正文**压矮**（v018 那次把按钮压没了）。
    判据也刻意不读 clientHeight（那会被这条规则影响），只用行内 px + scrollHeight。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fit #v_desc .basic-desc-info {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fit :is(#v_desc, .video-desc-container) .basic-desc-info {
   height: auto !important;
 }
 
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fit #v_desc > .toggle-btn {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fit :is(#v_desc, .video-desc-container) > .toggle-btn {
+  display: none !important;
+}
+
+/* 11.1.1 那颗「∨」箭头（1.2.6 v002）。
+   窄布局下 B 站换了一套折叠 UI：**不是** `.toggle-btn` 文字按钮，而是
+   `.video-info-meta` 里多一个 `.show-more > .show-more-btn.detail`（16×16 的 chevron SVG）。
+   它自己 `align-self: center`，在折成好几行的播放数据行里就飘到右边中间 —— 用户看到的
+   「内容都显示全了，右边还有个小箭头」。
+   `desc-fit` 已经表示「正文全装得下、没什么可展开的」，这颗箭头跟着一起收掉；
+   **正文真的折叠时（没有 desc-fit）它得留着**，那是悬浮窗里唯一的展开入口。 */
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fit .video-info-meta .show-more-btn.detail {
   display: none !important;
 }
 
@@ -1148,7 +1258,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fit 
    完全不一样（用户报的「动画范围太大」）。`fit-content` 之后宽度只剩文字本身的 56px
    （实测盒 56×20、涟漪半径 123px），**文字位置一个像素都不动** —— 别再给它加 padding /
    负 margin 去「撑大热区」，实测那样会把按钮整体顶高 10px（父级布局跟着变）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #v_desc > .toggle-btn {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive) :is(#v_desc, .video-desc-container) > .toggle-btn {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -1163,7 +1273,7 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #v_desc > .toggle-btn {
    展开态不挂这两条 —— 那时点卡片应该能选中文字、点简介里的链接。
    注意这一条只负责「看起来能点」，真正把点击转交给 B 站按钮的是 videoBeta.ts 的
    onDescClick（它用 detail:1 派发，所以点卡片不会冒出涟漪）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-folded #v_desc {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-folded :is(#v_desc, .video-desc-container) {
   cursor: pointer;
   transition: background-color var(--bili-dur-fast) var(--bili-ease);
 }
@@ -1173,8 +1283,8 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fold
    「鼠标停在 #标签那一行不高亮」。从共同祖先 `.left-container` 用 `:has()` 兜住。
    注意 `#viewbox_report` 是 `display: contents`，meta 在 **DOM** 上仍然是它的子节点，
    所以这里只能写后代选择器，不能写 `>`。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-folded .left-container:has(.video-info-meta:hover) #v_desc,
-html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-folded #v_desc:hover {
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-folded :is(.left-container, .playlist-container--left):has(.video-info-meta:hover) :is(#v_desc, .video-desc-container),
+html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-folded :is(#v_desc, .video-desc-container):hover {
   background: var(--bili-vb-desc-hover);
 }
 
@@ -1209,11 +1319,11 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fold
    包含块（播放器内部一堆绝对定位），margin-top 只动位置。`#mirror-vdcon` 的 overflow 是
    visible（实测），上移不会被裁。
    只在窗口态生效：沉浸式（宽屏 / 网页全屏 / 全屏）整块交回 B 站。 */
-html.bili-elite-vb-half:not(.bili-elite-vb-immersive) .left-container {
+html.bili-elite-vb-half:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) {
   margin-top: calc(-1 * var(--bili-vb-half-shift, 64px)) !important;
 }
 
-html.bili-elite-vb-half:not(.bili-elite-vb-immersive) .left-container.scroll-sticky {
+html.bili-elite-vb-half:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left).scroll-sticky {
   top: var(--bili-vb-left-top, 10px) !important;
 }
 
@@ -1265,6 +1375,10 @@ html.bili-elite-video-beta.bili-elite-vb-cp #commentapp {
    顶栏 / 背景 / 侧栏也一并藏掉 —— iframe 里再出现一条 B 站顶栏就是两层壳。
    注意左栏 sticky 的 top **不用在这里覆盖**：嵌入模式不挂 ROOT_HALF，走的就是
    §2 那条 `:not(.bili-elite-vb-half)` 规则，值由 leftPinTop 按「没有顶栏」算成 EDGE。 */
+html.bili-elite-vb-embed {
+  scrollbar-gutter: stable;
+}
+
 html.bili-elite-vb-embed #bili-header-container,
 html.bili-elite-vb-embed #biliMainHeader,
 html.bili-elite-vb-embed .bili-header,
@@ -1285,15 +1399,15 @@ html.bili-elite-vb-embed .ad-report {
    （见 §6 的「不搬 DOM」）。整条藏掉会把它一起藏了 —— 表现就是「视频下面没有 UP 主那一行」。
    这里把右栏压成 0 宽、不占位置，只留 UP 卡溢出可见（它自己的宽度由 `--bili-vb-up-w` 给），
    右栏里的合集卡 / 分类条 / 推荐列表逐个收掉。 */
-html.bili-elite-vb-embed .right-container,
-html.bili-elite-vb-embed .right-container-inner {
+html.bili-elite-vb-embed :is(.right-container, .playlist-container--right),
+html.bili-elite-vb-embed :is(.right-container-inner, .playlist-container--right) {
   width: 0 !important;
   min-width: 0 !important;
   margin-left: 0 !important;
   overflow: visible !important;
 }
 
-html.bili-elite-vb-embed .right-container-inner > :not(.up-panel-container) {
+html.bili-elite-vb-embed :is(.right-container-inner, .playlist-container--right) > :not(.up-panel-container) {
   display: none !important;
 }
 
@@ -1372,7 +1486,7 @@ html.bili-elite-vb-embed:not(.bili-elite-vb-immersive) .bpx-player-container[dat
      标题 / UP / 操作栏 / 简介 / 评论整体右移，成为右栏；
    · UP 主卡片仍在右栏的流里，靠 translate 横移到信息栏（见下面 .up-panel-container）。
    这样播放器和信息栏是同一个文档里的两块，不需要第二个 iframe，也不会破坏 Vue 树。 */
-html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) .left-container {
+html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) {
   display: grid !important;
   /* 单列：操作栏已经挪到单独一行（见下），信息栏不再需要「UP 卡 + 操作栏」两列 */
   grid-template-columns: minmax(0, 1fr) !important;
@@ -1404,7 +1518,7 @@ html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive)
    否则会和 UP 卡占位叠在一起。后面几块依次下移一行（和窄窗口那条媒体查询的顺延一致）。
    margin-top 10 也照抄窄窗口那条：占位给卡片下面留的 10px 里被卡片顶部的 8px 偏移
    吃掉 8（UP_GAP），只剩 2 —— 再补 10，卡片和操作栏之间才有一道正常的缝。 */
-html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) #arc_toolbar_report {
+html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) :is(#arc_toolbar_report, .video-toolbar-container) {
   grid-row: 4 !important;
   grid-column: 1 / -1 !important;
   min-width: 0 !important;
@@ -1415,12 +1529,12 @@ html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive)
 
 /* 播放数据和简介卡仍叠在同一格（第 5 行），只是从单栏的第 4 行下移一行 */
 html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) .video-info-meta,
-html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) #v_desc {
+html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) :is(#v_desc, .video-desc-container) {
   grid-row: 5 !important;
 }
 
 /* 互动卡（投票 / 评分…）：原第 5 行 → 第 6 行 */
-html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) .left-container > :not(#playerWrap):not(#viewbox_report):not(#arc_toolbar_report):not(#v_desc):not(#commentapp):not(.video-resource-list):not(.video-tag-container):not(.bgm-entry):not(.ad-report) {
+html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive) :is(.left-container, .playlist-container--left) > :not(#playerWrap):not(:is(#viewbox_report, .video-info-container)):not(:is(#arc_toolbar_report, .video-toolbar-container)):not(:is(#v_desc, .video-desc-container)):not(#commentapp):not(.video-resource-list):not(.video-tag-container):not(.bgm-entry):not(.ad-report) {
   grid-row: 6 !important;
 }
 
@@ -1454,4 +1568,20 @@ html.bili-elite-vb-embed.bili-elite-vb-embed-split:not(.bili-elite-vb-immersive)
   translate: calc(-1 * (var(--bili-vb-left) - var(--bili-vb-video-w))) 0 !important;
   margin-top: calc(var(--bili-vb-up-y, 0px) - var(--bili-vb-half-shift, 0px)) !important;
   margin-bottom: 0 !important;
+}
+
+/* ===== 15. 嵌入模式：标题一行放不下就换行（1.2.6） =====
+   信息栏只有 440 上下，而 B 站给 `.video-title` 的是 `white-space: nowrap`，
+   外层 `.video-info-title-inner` 又是 `overflow: hidden` —— 长标题直接被切在半截
+   （用户报的「标题到一半就没了」）。悬浮窗里标题是唯一的入口，宁可多占两行也别切。
+   **只对嵌入模式生效**：窗口态的播放页信息栏宽得多，标题一行放得下，
+   换行反而会把 UP 卡 / 操作栏整体往下推。
+   `overflow-wrap` 兜住不带空格的超长串（BV 号、连写英文），否则那一行还是会顶出去。 */
+html.bili-elite-vb-embed .video-info-title-inner {
+  overflow: visible !important;
+}
+
+html.bili-elite-vb-embed .video-title {
+  white-space: normal !important;
+  overflow-wrap: break-word;
 }

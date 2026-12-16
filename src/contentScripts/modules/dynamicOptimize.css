@@ -1,0 +1,876 @@
+/* 动态页 UI 优化（Google Material Design 3 风格）
+   只在 html.bili-elite-dyn-opt 下生效，其它页面零命中。
+   所有数值先落成 --blie-dyn-* 变量，后续接滑块或主题配置时只改变量，规则不用动。 */
+
+html.bili-elite-dyn-opt {
+  --blie-dyn-gap: 12px;
+  --blie-dyn-radius: var(--bili-radius-lg, 16px);
+  --blie-dyn-radius-inner: var(--bili-radius-md, 12px);
+  --blie-dyn-radius-sm: var(--bili-radius-sm, 8px);
+  --blie-dyn-bg: var(--gm3-surface);
+  --blie-dyn-bg-rgb: 240, 244, 249;
+  --blie-dyn-surface: var(--gm3-surface-lowest);
+  --blie-dyn-surface-alt: var(--gm3-surface-low);
+  --blie-dyn-surface-hover: var(--gm3-surface-container);
+  --blie-dyn-border: var(--gm3-outline-variant);
+  --blie-dyn-text: var(--gm3-on-surface);
+  --blie-dyn-text-sub: var(--gm3-on-surface-variant);
+  --blie-dyn-accent: var(--gm3-primary);
+  --blie-dyn-accent-hover: var(--gm3-primary-hover);
+  --blie-dyn-accent-soft: var(--gm3-primary-container);
+  --blie-dyn-accent-soft-hover: var(--gm3-secondary-container);
+  /* 中性胶囊（「选择话题」这类 chip）：Google 风格里 chip 是灰的，不是品牌蓝 */
+  --blie-dyn-chip: var(--gm3-surface-container);
+  --blie-dyn-chip-hover: var(--gm3-surface-variant);
+  --blie-dyn-accent-text: var(--gm3-primary);
+  --blie-dyn-shadow: 0 1px 2px rgba(60, 64, 67, 0.08), 0 1px 3px 1px rgba(60, 64, 67, 0.04);
+  --blie-dyn-shadow-hover: 0 2px 6px 2px rgba(60, 64, 67, 0.1), 0 1px 2px rgba(60, 64, 67, 0.06);
+  --blie-dyn-font: 'Roboto', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+/* 夜间模式覆盖：对齐 Google Dark 表面色阶，避免白块或灰糊 */
+html.bili-elite-dyn-opt.bili-elite-night {
+  --blie-dyn-bg: #131314;
+  --blie-dyn-bg-rgb: 19, 19, 20;
+  --blie-dyn-surface: #1e1f20;
+  --blie-dyn-surface-alt: #282a2c;
+  --blie-dyn-surface-hover: #303134;
+  --blie-dyn-border: #3c4043;
+  --blie-dyn-text: #e3e3e3;
+  --blie-dyn-text-sub: #9aa0a6;
+  --blie-dyn-accent: var(--gm3-primary);
+  --blie-dyn-accent-hover: var(--gm3-primary-hover);
+  --blie-dyn-accent-soft: var(--gm3-primary-container);
+  --blie-dyn-accent-soft-hover: var(--gm3-secondary-container);
+  --blie-dyn-chip: #303134;
+  --blie-dyn-chip-hover: #3c4043;
+  --blie-dyn-accent-text: var(--gm3-primary);
+  --blie-dyn-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --blie-dyn-shadow-hover: 0 4px 10px rgba(0, 0, 0, 0.48);
+}
+
+/* 1. 画布底色：去掉原版海浪插画背景，统一为干净的 Material 3 浅灰画布
+   **必须连 <html> 一起压**：B 站会把「动态页主题色 / 会员插画」挂在 html / body 上，
+   只改 #app 的话顶栏那 64px 里透出来的还是主题色 —— 自绘顶栏的「渐变」材质下半段是
+   全透明的（见 selfTopbar.css §5），于是页面最上面会留一条彩色横条。 */
+html.bili-elite-dyn-opt,
+html.bili-elite-dyn-opt body,
+html.bili-elite-dyn-opt #app,
+html.bili-elite-dyn-opt .bili-dyn-home--member,
+html.bili-elite-dyn-opt .bili-dyn-home--visitor {
+  background-color: var(--blie-dyn-bg) !important;
+  background-image: none !important;
+}
+
+/* 会员背景 / 主题插画常常是挂在容器伪元素上的整屏图层，一并摘掉底图（保留它自己的定位） */
+html.bili-elite-dyn-opt .bili-dyn-home--member::before,
+html.bili-elite-dyn-opt .bili-dyn-home--member::after,
+html.bili-elite-dyn-opt .bili-dyn-home--visitor::before,
+html.bili-elite-dyn-opt .bili-dyn-home--visitor::after {
+  background-image: none !important;
+}
+
+html.bili-elite-dyn-opt body {
+  font-family: var(--blie-dyn-font);
+  color: var(--blie-dyn-text);
+}
+
+/* 动态页的全屏固定背景层 —— 顶栏那条薄荷绿的真正来源。
+   结构是 `body > div > .bgc / .bg`，两层都是 `position: fixed`、`z-index: 0`、铺满视口：
+     · .bgc —— 薄荷绿底色（rgb(211,233,232)）
+     · .bg  —— 海浪插画（bg.png@1c.avif）
+   `.bili-dyn-home--member` 从 y=64px 才开始，64px 以下被画布色挡住；而 0~64px 那段
+   原生顶栏只是 visibility: hidden、自绘顶栏的渐变材质下半段全透明 → 这两层直接透进
+   顶栏，看起来就是「顶栏背景残留一条绿条」。
+
+   **注意别写成 `.bili-dyn-home--member > .bg`**：它们不是那个容器的子元素，挂在更外层，
+   而且漏掉 `.bgc` 就等于没修（绿色来自 .bgc，不是图）。
+   这里只清背景、不 display: none —— 两个都是 fixed 层，不占文档流，透明即可，
+   也不会动到任何盒模型。 */
+html.bili-elite-dyn-opt .bgc,
+html.bili-elite-dyn-opt .bg {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* 1.1 顶栏底色也跟着这块画布走（1.2.6 v039）。
+   自绘顶栏那 64px 的占位区（selfTopbar.css §1.2）取的是 `--bili-tb-bg`，它的默认值
+   #f8f9fa 比画布 #f0f4f9 浅一档；而 `syncPageBg()` 要等 mount 之后 600ms 才把真值写进
+   `<html>` 的行内样式 —— 那 600ms 里顶栏底边就是一条比画布浅的横带（「刚打开闪一下」）。
+   在这里直接给出，首帧就和画布对齐，不用等 JS。
+   特异性 0,2,1 压过 selfTopbar.css 的 `html.bili-elite-tb-on`（0,1,1）；
+   **夜间不写**：night.css 的 `html.bili-elite-night.bili-elite-tb-on` 那份继续生效。 */
+html.bili-elite-tb-on.bili-elite-dyn-opt:not(.bili-elite-night) {
+  --bili-tb-bg: var(--blie-dyn-bg);
+  --bili-tb-rgb: var(--blie-dyn-bg-rgb);
+}
+
+/* 2. 三栏整体间距（真实结构：aside.left / main / aside.right / .bili-dyn-sidebar） */
+html.bili-elite-dyn-opt .bili-dyn-home--member,
+html.bili-elite-dyn-opt .bili-dyn-home--member main,
+html.bili-elite-dyn-opt .bili-dyn-home--member aside.left,
+html.bili-elite-dyn-opt .bili-dyn-home--member aside.right {
+  gap: var(--blie-dyn-gap);
+}
+
+/* 3. 统一卡片材质：box-sizing: border-box 防止 padding 撑宽并撞上右侧栏；
+      右栏是 `aside.right > section`（社区中心 / 热搜各一个），**没有** div 直接子项 */
+html.bili-elite-dyn-opt .bili-dyn-my-info,
+html.bili-elite-dyn-opt .bili-dyn-live-users,
+html.bili-elite-dyn-opt .bili-dyn-publishing,
+html.bili-elite-dyn-opt .bili-dyn-up-list,
+html.bili-elite-dyn-opt .bili-dyn-list-tabs,
+html.bili-elite-dyn-opt .bili-dyn-item,
+html.bili-elite-dyn-opt .bili-dyn-banner,
+html.bili-elite-dyn-opt aside.right > section {
+  box-sizing: border-box;
+  background-color: var(--blie-dyn-surface);
+  border: 1px solid var(--blie-dyn-border);
+  border-radius: var(--blie-dyn-radius);
+  box-shadow: var(--blie-dyn-shadow);
+  transition:
+    box-shadow var(--bili-dur-fast, 160ms) var(--bili-ease, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--bili-dur-fast, 160ms) var(--bili-ease, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* 只在外层 .bili-dyn-list__item 留底距，内层 .bili-dyn-item 清零，避免父子叠加成双倍间距 */
+html.bili-elite-dyn-opt .bili-dyn-list__item {
+  margin-bottom: var(--blie-dyn-gap);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-item {
+  margin-bottom: 0;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-item:hover {
+  box-shadow: var(--blie-dyn-shadow-hover);
+}
+
+/* 「展开 N 条相关动态」会在卡片后面留一串**空壳** `.bili-dyn-item`（1.2.7 v001）。
+   B 站把被折叠的那几条动态也渲染成 `.bili-dyn-list__item > .bili-dyn-item`，
+   里面只有几个 Vue 注释节点（实测 outerHTML：`<div class="bili-dyn-item"><!----> <!----> <!----> <!----></div>`）。
+   原版它没有底色 / 描边 / 阴影，高度是 0，只剩 margin-bottom —— 相邻空块的外边距会合并穿过去，
+   所以整串占位在视觉上完全不存在（实测卡片底边到下一张卡只有 8px）。
+   §3 给它套上材质之后，那 0.67px 的上下描边把高度撑成 1.33px，外边距再也合并不掉 →
+   卡片下面露出一排「阴影条」（实测 5 条、间隔 12px，把卡片和下一张卡之间撑开 66px）。
+
+   判据用「有没有 `.bili-dyn-item__main`」：真卡片一定带这个内层（`0 20px 0 88px` 的内边距
+   就在它身上），空壳一定没有 —— 实测 21 个 `.bili-dyn-item`：10 个有 `__main`、11 个空壳，一一对上。
+   `:empty` 不能用：那几个注释节点之间还夹着空格文本，`matches(':empty')` 是 false。
+   也不在 JS 里打标记：B 站随时会重建这批节点（折叠 / 展开 / 切 tab），CSS 跟着 DOM 走才不会漏。
+   这条 `:has()` 只做「有没有后代类名」的判定、作用在 21 个卡片上，代价可以忽略；
+   别学它去写「按子元素状态改父元素几何」那种规则（那才会首帧横跳）。 */
+html.bili-elite-dyn-opt .bili-dyn-item:not(:has(.bili-dyn-item__main)) {
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* 4. 左侧栏：个人信息卡与正在直播卡 */
+html.bili-elite-dyn-opt .bili-dyn-my-info {
+  padding: 16px;
+}
+
+/* 信息卡的姓名 / 关注数：真实结构是 .bili-dyn-my-info__content > .info > .info__name，
+   统计项是 __stats > a.bili-dyn-my-info__stat__item > .item-num + .item-desc
+
+   姓名带 `:not(.vip)`：大会员的名字要留在 B 站原色（粉色，见 `PINK-NAME-BRIEF.md`）。
+   现在 B 站是直接写内联 `style="color: var(--brand_pink)"`（内联优先级更高，本来也压得住
+   这条），`:not(.vip)` 是给「以后改成挂类名」留的后路，别删。 */
+html.bili-elite-dyn-opt .bili-dyn-my-info .info__name:not(.vip),
+html.bili-elite-dyn-opt .bili-dyn-my-info__stat__item .item-num {
+  color: var(--blie-dyn-text);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-my-info__stat__item .item-desc {
+  color: var(--blie-dyn-text-sub);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-live-users {
+  padding: 14px 16px;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-live-users__title {
+  color: var(--blie-dyn-text);
+  font-weight: 500;
+}
+
+/* 悬停底色要铺到卡片左右边缘（用户要求「延伸到正在直播容器的左右两边」）。
+   卡片自己有 14/16 的内边距，列表被它收在中间，所以给 body 一个 -16px 的横向负 margin
+   把这层内边距抵掉 —— **负 margin 必须加在 body 上，不能加在单项上**：
+   body 是 `overflow: auto` 的滚动容器，单项的负 margin 会被它裁掉，圆角当场变成直角
+   （1.2.6 v054 就是这个现象：灰底两侧各缺一块，8px 圆角只剩上下两段）。 */
+html.bili-elite-dyn-opt .bili-dyn-live-users__body {
+  margin: 0 -16px;
+}
+
+/* 单项：横向铺满 body，用 16px 内边距把内容顶回原位（原来靠 `margin: 0 -8px` +
+   `padding: 0 8px` 假撑宽，既被裁切又和 body 打架）。
+   圆角 12px：底色贴到卡片边缘之后，四角得自己圆回来。
+
+   **纵向内边距必须为 0**：原生 `.bili-dyn-live-users__container` 是 `height: 64px`
+   的定高盒，单项自己也是 `height: 64px` —— 两者正好齐平，一点余量都没有。v055 给单项
+   补了 `padding: 6px` 之后变成 76px，比容器高 12px，而 body 是 `overflow: auto`，
+   溢出的那 12px 连圆角一起被裁掉：这就是「悬停灰底底部缺一块 / 直播中胶囊下沿被切」。
+   只要纵向内边距归零，单项回到 64px 就完全贴合。 */
+html.bili-elite-dyn-opt .bili-dyn-live-users__item {
+  margin: 0;
+  padding: 0 16px;
+  border-radius: var(--blie-dyn-radius-inner);
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+/* 「直播中」胶囊自带 `box-shadow: 0 2px 6px rgba(0,0,0,.18)`，胶囊贴着这一行的下沿，
+   阴影往外那几像素会被行的裁切边界切平（v006 用户报「阴影出了框就断了」）。
+   但这一行同时是涟漪宿主（§11），`overflow: hidden` 是涟漪裁进圆角的必要条件 ——
+   两边都要，所以 §11 给这一行单独换成 `overflow: clip` + `overflow-clip-margin: 8px`
+   （裁切边界外扩 8px：胶囊阴影 6px 能露出来，涟漪仍然被裁在圆角附近）。 */
+
+/* 容器别再钉死 64px：单项就是 64px，定高等于把「一点余量都没有」写进样式，
+   以后谁再往里加半个像素的纵向内边距都会立刻被 body 裁掉。改成 auto 之后
+   内容盒仍是 64px（外框 64 + 上下 4px 内边距 = 72），布局一点不动，但不再有裁剪风险。 */
+html.bili-elite-dyn-opt .bili-dyn-live-users__container {
+  height: auto;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-live-users__item:hover {
+  background-color: var(--blie-dyn-surface-hover);
+}
+
+/* 原生还给 `.item-container:hover` 铺了一层 `--bg2`（6px 圆角、比我们的浅一档），
+   平时被单项的底色盖住，但那 160ms 过渡里会先闪一下更浅的一层 —— 直接关掉。 */
+html.bili-elite-dyn-opt .bili-dyn-live-users__item-container:hover {
+  background: transparent;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-live-users__item__uname {
+  color: var(--blie-dyn-text);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-live-users__item__title {
+  color: var(--blie-dyn-text-sub);
+}
+
+/* 5. 发布动态框：只调容器留白与正文颜色。
+   **「选择话题」控件一个字节都不改**（1.2.6 v071，用户要求）：整颗胶囊连同它内部的选择器壳
+   / 搜索弹层（.bili-topic-selector* / .bili-topic-search*）都用 B 站原版 —— 之前这里把它
+   改成中性灰胶囊、又把内层壳清成透明，弹层与胶囊的盒模型都被牵连，改一次坏一次。
+   下面只留容器和输入框文字色。 */
+html.bili-elite-dyn-opt .bili-dyn-publishing {
+  padding: 16px;
+  margin-bottom: var(--blie-dyn-gap);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-publishing__title,
+html.bili-elite-dyn-opt .bili-dyn-publishing__input,
+html.bili-elite-dyn-opt .bili-rich-textarea__inner {
+  color: var(--blie-dyn-text);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-publishing__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  line-height: 32px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  background-color: var(--blie-dyn-accent);
+  color: #ffffff;
+  border: none;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt.bili-elite-night .bili-dyn-publishing__action {
+  color: #131314;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-publishing__action:hover {
+  background-color: var(--blie-dyn-accent-hover);
+}
+
+/* 发布框底部那排图标键：真实类名是 __tools__item（不是 __tool-item） */
+html.bili-elite-dyn-opt .bili-dyn-publishing__tools__item {
+  border-radius: 9999px;
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-publishing__tools__item:hover {
+  background-color: var(--blie-dyn-surface-hover);
+}
+
+/* 6. UP 主头像栏（方案 B：M3 Expressive 形状变形 Squircle）
+   保留原生滚动与箭头位置，只换头像形态 / 选中光环 / 未读角标 / 文字。
+
+   真实层级（t.bilibili.com 实测，别照参考稿里的 `face` / `bili-avatar` 猜）：
+     .bili-dyn-up-list__item        68×100 的竖排按钮，`.active` 挂在这一层
+       .bili-dyn-up-list__item__face          48×48 圆框（1px 描边 + 1px 白圈），定位壳
+         .bili-dyn-up-list__item__face__img   > picture.b-img__inner > img   头像本体
+         span                               未读点，**没有类名**（B 站规则是 `.face span`）
+       .bili-dyn-up-list__item__name        名字
+   「全部动态」那项是 `.face.all`（背景图、没有内层 img），也没有未读 span。
+
+   **光环只能挂 face**：face 才是那个圆框，`__face__img` 只是图片容器 —— 挂在图片上会和
+   face 自己的 1px 描边错开一层，而 `.all` 那项压根没有内层 img。半径要同时下发给
+   `__face__img` / `picture` / `img` 三层：B 站三层都写了 50%，少一层就是「方框里嵌个圆」。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list {
+  padding: 12px 10px;
+  margin-bottom: var(--blie-dyn-gap);
+}
+
+/* 单项：16px 圆角 + 悬停底色。
+   **不加左右内边距**：原生就是 68 宽、头像外框 49.33 居中，左右各剩 9.33px，
+   减去 3.5px 光环还剩 5.8px；照参考稿补 `padding: 8px 6px` 就只剩 3px 出头，
+   光环随时会被 §11 的 overflow: hidden 切掉两个耳朵。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item {
+  border-radius: var(--blie-dyn-radius);
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-up-list__item:hover {
+  background-color: var(--blie-dyn-surface-hover);
+}
+
+/* 圆框：未选中保持正圆。
+   `--blie-dyn-face-ring` 是「光环」的唯一来源：基线写成**两条 0 扩散**的影（看不见，
+   但影列表长度和选中态一致），这样「无光环 ↔ 双层光环」才是同结构插值 ——
+   `none` 与两条影之间浏览器插不干净，会先闪一下硬边再淡出。
+   选中态改变量即可；但 `box-shadow` 那条声明还得再写一遍，原因见下面选中态那段。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face {
+  --blie-dyn-face-ring: 0 0 0 0 var(--blie-dyn-surface), 0 0 0 0 var(--blie-dyn-accent);
+  overflow: visible; /* 右上角未读角标要露在圆框外面 */
+  border-radius: 50%;
+  box-shadow: var(--blie-dyn-face-ring);
+  transition:
+    border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 悬停：只上浮，不亮蓝圈。
+   B 站有一条 `.item:hover .face { box-shadow: 0 0 0 1px var(--brand_blue) }`（0,3,0），
+   比上面的基线（0,2,1）高，**必须在这里显式写回 box-shadow 才压得住**；
+   它读的仍是同一个变量，所以选中的项悬停时光环照旧。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item:hover .bili-dyn-up-list__item__face {
+  transform: translateY(-2px);
+  box-shadow: var(--blie-dyn-face-ring);
+}
+
+/* 选中：正圆 → 15px 圆角方形（Squircle）+ 微微放大 + 双层 M3 光环。
+   内圈是卡片底色（在头像和主色之间留一道「呼吸缝」），外圈是主色。
+   夜间 `--blie-dyn-surface` 变成 #1e1f20，内圈自动跟着换，不用另写一份。
+
+   **两个半径要一起收窄**：光环的可见蓝边 = 外圈 − 内圈。v053 用 2.5 / 5 得到 2.5px 蓝边，
+   实测偏粗（48px 的头像上像画了个粗框），v055 收到 2 / 3.5 —— 蓝边 1.5px、留白 2px，
+   整体占用也从 5px 降到 3.5px，头像看起来不再被框死。
+
+   **box-shadow 这里必须再写一遍**：光改变量不够 —— 声明写在基线那条（0,2,1）里，
+   而 B 站自己的 `.item.active .face`（0,3,0）也直接声明 box-shadow（1px 蓝圈），
+   它会压过基线。只有把 box-shadow 也提到本条（0,4,1）才盖得住。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face {
+  --blie-dyn-face-ring: 0 0 0 2px var(--blie-dyn-surface), 0 0 0 3.5px var(--blie-dyn-accent);
+  border-radius: 15px;
+  box-shadow: var(--blie-dyn-face-ring);
+  transform: scale(1.04);
+}
+
+/* 选中的项被悬停：上浮与放大同时生效（两条规则特异性相同，靠这条兜住） */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active:hover .bili-dyn-up-list__item__face {
+  transform: translateY(-2px) scale(1.04);
+}
+
+/* 内层三层跟着一起变形，否则圆角方框里会露出一个圆 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face__img,
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face__img picture,
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face__img img {
+  border-radius: 50%;
+  transition: border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face__img,
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face__img picture,
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face__img img {
+  border-radius: 15px;
+}
+
+/* 「全部动态」那项的底色要和图标自己对齐。
+   它的图标是 B 站的一张 96×96 PNG：**圆形**填充 `#DFF6FD` + 风车 `#2DBCEF`，四角透明
+   （实测像素：中心 rgba(223,246,253) / (2,2) 全透明 / 边缘 alpha 渐变到 0）。
+   原生 `background-color` 却是 `#B9E9F9` —— 比图标填充深一档。圆框时代它只从图标外缘露出
+   一圈几乎看不见的描边；改成 15px 圆角方形之后，四个角离圆心 33.9px，远超图标的 ~20px 半径，
+   于是那四块深一档的蓝就整块露出来，看着像「后补上去的角」。
+   把底色换成图标自己的填充色即可：角上的颜色与图标内部完全一致，图标边缘那圈透明渐变
+   也就跟着消失了（这是唯一不用换图标、也不用放大到裁掉风车的做法）。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face.all {
+  background-color: #dff6fd;
+}
+
+/* 未读点：从右下角的纯深蓝圆点改成右上角「双色 Tonal 角标」——
+   12×12 圆形（border-box，含 2px 卡片色描边）+ 中间 5px 主色内核。
+   原生那个 `span` 没有类名，B 站自己的规则是 `.bili-dyn-up-list__item__face span`
+   （0,2,0），这里带 root 类（0,3,0）压得住，不需要 !important。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face > span {
+  top: -2px;
+  right: -2px;
+  bottom: auto;
+  left: auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--blie-dyn-surface);
+  border-radius: 50%;
+  background-color: var(--blie-dyn-accent-soft);
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__face > span::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--blie-dyn-accent);
+}
+
+/* 点中就消隐。B 站通常在同一帧里把这个 span 直接删掉（已读），所以这条更多是
+   兜住「先加 .active、后删节点」那一两帧；真删掉时没有过渡可播，这是预期行为。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face > span {
+  transform: scale(0);
+  opacity: 0;
+}
+
+/* 名字：未选中是次级文字色；悬停只加深、不染蓝（B 站 :hover 那条也是 0,2,0）；
+   选中用正文色 + 700 粗体，**不是主色蓝**。 */
+html.bili-elite-dyn-opt .bili-dyn-up-list__item__name {
+  color: var(--blie-dyn-text-sub);
+  transition: color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-up-list__item:hover .bili-dyn-up-list__item__name {
+  color: var(--blie-dyn-text);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__name {
+  color: var(--blie-dyn-text);
+  font-weight: 700;
+}
+
+/* 减弱动态效果：变形 / 放大 / 上浮全部退化成瞬切，只保留圆角与光环的结果 */
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__face,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__face__img,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__face__img picture,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__face__img img,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__face > span,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__name {
+    transition: none;
+  }
+
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item__face,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item:hover .bili-dyn-up-list__item__face,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face,
+  html.bili-elite-dyn-opt .bili-dyn-up-list__item.active:hover .bili-dyn-up-list__item__face {
+    transform: none;
+  }
+}
+
+/* 7. 动态分类 Tab 栏：box-sizing: border-box + width: 100% 避免撑宽撞上右侧栏；
+      显式锁死 32px 高度，避免继承原生 48px 高导致胶囊变成竖椭圆 */
+html.bili-elite-dyn-opt .bili-dyn-list-tabs {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 8px 14px;
+  margin-bottom: var(--blie-dyn-gap);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-tabs__list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-tabs__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-height: 0;
+  line-height: 32px;
+  padding: 0 16px;
+  margin: 0;
+  border-radius: 9999px;
+  color: var(--blie-dyn-text-sub);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease),
+    color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-tabs__item:hover {
+  background-color: var(--blie-dyn-surface-hover);
+  color: var(--blie-dyn-text);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-tabs__item.active {
+  background-color: var(--blie-dyn-accent-soft);
+  color: var(--blie-dyn-accent-text);
+}
+
+/* 隐藏原生底部蓝条，改用上面的胶囊选中态 */
+html.bili-elite-dyn-opt .bili-dyn-list-tabs__highlight {
+  display: none !important;
+}
+
+/* 8. 动态卡片内部排版与多媒体圆角（只改样式，不改 DOM 层级以保 dynamicOverlay 选择器）
+
+   1.2.6 v051：**卡片本体不再加内边距**。B 站原生 `.bili-dyn-item` 就是 0，内边距全在
+   `.bili-dyn-item__main`（`0 20px 0 88px`，左边 88 给头像栏）—— 我们原来又给卡片补了
+   `16px 20px`，等于左右各多缩 20px、上下各多缩 16px（实测头像从 1 被推到 21、正文从 89 推到 109），
+   而空间页那张卡是原生的 0 → 同一套组件两个样子。
+   现在两边都只靠 `__main`：左右 20 / 左 88 / 底 10。底 10 是 v051 新加的 ——
+   原来操作栏贴着卡片底边（空间页 1px），动态页靠卡片自身的 16px 内边距撑出 17px，两个极端。 */
+html.bili-elite-dyn-opt .bili-dyn-item {
+  padding: 0;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-item__main {
+  padding: 0 20px 10px 88px;
+}
+
+/* 作者名：与空间页同一套层级 —— 深炭灰 700（原来是 500，两边不一致）。
+   悬停仍走主色（B 站自己那条 `.normal-vip-color:hover` 权重 0,3,0 本来就压得过下面这条）。 */
+html.bili-elite-dyn-opt .bili-dyn-title__text {
+  color: var(--blie-dyn-text);
+  font-weight: 700;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-time {
+  color: var(--blie-dyn-text-sub);
+}
+
+html.bili-elite-dyn-opt .bili-rich-text__content {
+  color: var(--blie-dyn-text);
+  font-weight: 500;
+  line-height: 1.65;
+}
+
+/* 内嵌视频卡 / 直播卡 / 歌单卡 / 引用转发卡 / 通用链接卡：
+   次级表面底色 + 12px 圆角。真实类名里 `.bili-dyn-card-link-common` 是现在最常见的
+   一种（结构 __mark + __wrap > __cover + __detail），旧的 card-video / card-live 也留着，
+   换版时不会整段失效。 */
+html.bili-elite-dyn-opt .bili-dyn-card-video,
+html.bili-elite-dyn-opt .bili-dyn-card-live,
+html.bili-elite-dyn-opt .bili-dyn-card-medialist,
+html.bili-elite-dyn-opt .bili-dyn-card-link-common,
+html.bili-elite-dyn-opt .dyn-ugc__wrap,
+html.bili-elite-dyn-opt .bili-dyn-content__orig.reference {
+  background-color: var(--blie-dyn-surface-alt);
+  border: 1px solid var(--blie-dyn-border);
+  border-radius: var(--blie-dyn-radius-inner);
+  overflow: hidden;
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-card-video:hover,
+html.bili-elite-dyn-opt .bili-dyn-card-live:hover,
+html.bili-elite-dyn-opt .bili-dyn-card-medialist:hover {
+  background-color: var(--blie-dyn-surface-hover);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-card-video__title,
+html.bili-elite-dyn-opt .bili-dyn-card-live__title {
+  color: var(--blie-dyn-text);
+  font-weight: 700;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-card-video__desc,
+html.bili-elite-dyn-opt .bili-dyn-card-video__stat {
+  color: var(--blie-dyn-text-sub);
+}
+
+/* 内嵌视频卡是**横排**（封面在左、正文壳在右，实测 236 + 336）。
+   外层拉到 12px 之后，两个内层的 6px 圆角就露馅了：右上/右下会留出一道浅色楔子。
+   所以内外圆角一起改，正文壳的白底也让出来 —— 让卡片的浅蓝灰透上来。
+   这三条与 m3HostTheme.css §11.2 里的同名规则一一对应，两边必须一起改。 */
+html.bili-elite-dyn-opt .bili-dyn-card-video__cover {
+  border-radius: var(--blie-dyn-radius-inner) 0 0 var(--blie-dyn-radius-inner);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-card-video__body {
+  background-color: transparent;
+  border-color: var(--blie-dyn-border);
+  border-radius: 0 var(--blie-dyn-radius-inner) var(--blie-dyn-radius-inner) 0;
+}
+
+/* 相册图片统一圆角 */
+html.bili-elite-dyn-opt .bili-album__preview__picture,
+html.bili-elite-dyn-opt .dyn-card-opus__pics img {
+  border-radius: var(--blie-dyn-radius-inner);
+  overflow: hidden;
+}
+
+/* 9. 卡片底部操作栏（转发 / 评论 / 点赞）：让胶囊只包住图标与文字，不撑满整列宽 */
+html.bili-elite-dyn-opt .bili-dyn-item__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: auto;
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--blie-dyn-border);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-item__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--blie-dyn-text-sub);
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease),
+    color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-action:hover {
+  background-color: var(--blie-dyn-surface-hover);
+  color: var(--blie-dyn-text);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-action.active {
+  color: var(--blie-dyn-accent-text);
+  background-color: var(--blie-dyn-accent-soft);
+}
+
+/* 点赞 SVGA 特效（1.2.6 v051）：点了赞之后，B 站会往这颗 `__action` 里塞一个
+   `.bili-dyn-item__action__svga`（118×177 的 canvas，一只抱着爱心的角色），
+   它是**按钮的兄弟节点**、不参与布局，只靠绝对定位飘在按钮上方。
+
+   B 站原版按「104px 宽、内容左对齐的按钮」调好了 `left: -45px; top: -138px`
+   —— 特效画布的中心正好落在拇指图标中心右边 5px，下沿落在图标中心下方 14px。
+   我们把按钮改成居中的胶囊之后，`__action` 变成一个 186~290px 宽的槽，
+   胶囊居中、`left: -45` 却还是从槽的左边缘算 —— 特效于是飞到按钮左边一百多像素。
+
+   这里按「跟着拇指图标走」重新锚定：
+     · 胶囊在槽里是居中的，所以 `50%` 就是胶囊中心；画布 118 宽，取 `50% - 69px`
+       时画布中心落在胶囊中心左边 10px —— 胶囊里图标中心在左边 15px（padding 14 + 图标半个 9，
+       减去胶囊半宽），两者相差 5px，正好是原版画布中心相对图标中心的偏移；
+     · 胶囊宽度会随数字位数变（70~90），这个式子不跟着变，实测偏差 ≤ 4px，够用；
+     · 竖向：原版 `top: -138` 是相对 50px 高的按钮算的，我们的胶囊 32 高，
+       要让画布下沿仍落在图标中心下方 14px，改成 -147。
+   **不要用 transform 平移**：SVGA 播放器自己可能动 transform，别去抢这个属性。 */
+html.bili-elite-dyn-opt .bili-dyn-item__action__svga {
+  left: calc(50% - 69px);
+  top: -147px;
+}
+
+/* 展开评论区输入框圆角与表面色同步 */
+html.bili-elite-dyn-opt .bili-dyn-item .reply-box-textarea {
+  background-color: var(--blie-dyn-surface-alt);
+  border-radius: var(--blie-dyn-radius-inner);
+  border-color: var(--blie-dyn-border);
+  color: var(--blie-dyn-text);
+}
+
+/* 10. 右侧栏：社区中心 Banner 与 bilibili 热搜卡
+   真实结构（登录态）：
+     aside.right
+       ├── section.          → .bili-dyn-banner（社区中心）
+       └── section.sticky    → .bili-dyn-search-trendings（热搜）
+
+   **热搜圆角「做了却看不到」的原因**：外层 section 确实吃到了 §3 的 16px 圆角 + 白底，
+   但内层 .bili-dyn-search-trendings 自带 `background: #fff` 和 6px 圆角，尺寸和 section
+   一样大 —— 方角白块把外层的 16px 圆角整个盖住了。所以这里把内层底色让出来，
+   圆角由外层 section 提供。 */
+html.bili-elite-dyn-opt .bili-dyn-banner,
+html.bili-elite-dyn-opt aside.right > section {
+  overflow: hidden;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-search-trendings {
+  background-color: transparent;
+  border-radius: 0;
+}
+
+html.bili-elite-dyn-opt .bili-dyn-search-trendings .title {
+  color: var(--blie-dyn-text);
+  font-weight: 500;
+}
+
+/* 热搜条目：真实类名是 a.trending（列表容器 .trending-list），不是 __item */
+html.bili-elite-dyn-opt .trending {
+  border-radius: var(--blie-dyn-radius-sm);
+  padding: 6px 8px;
+  margin: 0 -8px;
+  color: var(--blie-dyn-text);
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .trending:hover {
+  background-color: var(--blie-dyn-surface-hover);
+}
+
+/* 11. 涟漪宿主
+   installRipple（dynamicOptimize.ts）会在命中的元素里插一个 `position: absolute` 的
+   span.blie-ripple，直径是控件长边 × 2.2。所以宿主必须满足三件事，缺一个涟漪就会
+   画错地方：
+     · position: relative —— 否则绝对定位会跑到 initial containing block（页面顶部）；
+     · overflow: hidden —— 否则 300px 的圆会溢出胶囊，盖住旁边的按钮；
+     · isolation: isolate —— 让涟漪的 z-index 只在自己这层里排，不跟卡片抢层级。
+   颜色统一走 --blie-ripple-color：ripple.css 里是实色圆 + 0.3 起始透明度，
+   所以这里给 Google Blue 的实色，按下去就是一层浅蓝。
+
+   `.bili-dyn-up-list__item` 是 1.2.6 v053 加进来的：选中光环（外圈 3.5px）确实会被
+   这条 `overflow: hidden` 裁，但原生单项 68 宽、头像 50 居中，左右各留 9.3px —— 光环
+   实际只溢出 4px（face 有 1px margin，v055 收窄后是 3.5px），框内还有富余。
+   **前提是别给单项加左右内边距**，加 6px 就只剩 2px，光环会被切掉两个耳朵
+   （§6 的注释里也标了这一点）。
+
+   **`.bili-dyn-publishing__tools__item` 1.2.6 v071 从这里删掉**（表情 / 「更多」两颗按钮）：
+   它们的弹层（`.bili-popover`，表情包是 386×301）就挂在按钮**内部**，inline 写
+   `left:-15px; top:24px`。这条 `overflow: hidden` 把弹层整个裁没了 —— 表现就是
+   「点表情按钮没反应」（display 确实变成了 block，只是看不见）。涟漪和弹层抢同一块裁剪，
+   只能二选一：按钮本身 24×24，涟漪本来也只剩一圈蓝光，索性留弹层。 */
+html.bili-elite-dyn-opt .bili-dyn-publishing__action,
+html.bili-elite-dyn-opt .bili-dyn-list-tabs__item,
+html.bili-elite-dyn-opt .bili-dyn-up-list__item,
+html.bili-elite-dyn-opt .bili-dyn-action,
+html.bili-elite-dyn-opt .trending,
+html.bili-elite-dyn-opt .bili-dyn-live-users__item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-color: var(--blie-dyn-accent);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 「正在直播」那一行例外：里面「直播中」胶囊的 6px 阴影必须能溢出，否则贴着行底的那条
+   阴影会被切平（v006 用户报）。`overflow: clip` + `overflow-clip-margin: 8px` 把裁切边界
+   往外放 8px —— 阴影露得出来，涟漪仍然被裁在圆角附近（涟漪本身是圆，多 8px 看不出来）。
+   必须写在这条合并规则**之后**：同特异性，靠顺序覆盖 overflow。 */
+html.bili-elite-dyn-opt .bili-dyn-live-users__item {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+
+/* 12. 「有新动态，点击查看」提示条
+   真实类名 .bili-dyn-list-notification（B 站还会挂一个 .fs-small）。
+   **不再限定 `>` 直接子元素**：B 站有时候把它插在发布框和标签栏之间（`.bili-dyn-list` 外面），
+   原来的 `> .bili-dyn-list__items > …` 一个都不命中 —— 这就是「明明改过、看着却没生效」的原因。
+   原生是窄的浅蓝胶囊 + 蓝字，和上下卡片的「白底 + 1px 描边 + 16 圆角」完全不是一套；
+   这里统一成卡片：占满宽度、白底、描边、深色文字。 */
+html.bili-elite-dyn-opt .bili-dyn-list-notification {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 42px;
+  padding: 10px 16px;
+  margin-bottom: var(--blie-dyn-gap);
+  background-color: var(--blie-dyn-surface);
+  border: 1px solid var(--blie-dyn-border);
+  border-radius: var(--blie-dyn-radius);
+  box-shadow: var(--blie-dyn-shadow);
+  color: var(--blie-dyn-text);
+  font-weight: 500;
+  cursor: pointer;
+  /* **行高必须自己钉住**（1.2.6 v038）：B 站那条是
+     `.bili-dyn-list-notification{height:42px;line-height:42px!important}` ——
+     行高 42px 是给「无内边距、42px 高的窄胶囊」配的。我们把 padding 改成 10px 之后，
+     内容高度变成 10 + 42 + 10 = 62px，`min-height` 又不封顶，整条就撑高了一大截：
+     既比上下卡片显眼，超出容器时还会被裁掉半截。
+     20px 是 `.fs-small` 那套字（13px）的正常行高，配上 10px 内边距正好 40px，
+     再由 min-height 兜到 42px —— 和 B 站原来的高度一致，只是左右撑满、多了卡片感。 */
+  line-height: 20px !important;
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease, ease),
+    box-shadow var(--bili-dur-fast, 160ms) var(--bili-ease, ease);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-notification:hover {
+  background-color: var(--blie-dyn-surface-hover);
+  box-shadow: var(--blie-dyn-shadow-hover);
+}
+
+/* 13. 加载态卡片（列表首屏 / 滚到底部的「正在玩命加载…」）
+   真实结构（真机取到）：`.bili-dyn-list-loading` 是 flex 居中、白底、6px 圆角的空壳，
+   里面只有一张 24px 的 `loading-blue.gif` 和一行字。两处和这里不是一套：
+
+     · 卡片本身是 B 站原版的白底 + 6px 小圆角、没有描边 —— 夹在一堆 16px 圆角的
+       动态卡之间，像一块没做完的占位；
+     · 转圈是那张 GIF（B 站自己的蓝），颜色和 `--blie-dyn-accent` 不同色系，
+       位图在 HiDPI 下还是糊的。
+
+   所以这里只做两件事：卡片换成和动态卡同一套材质；GIF 藏掉，用 `::before` 画一个
+   和 `dynamicOverlay.css` 的 `.dyn-spinner` 同款圆环（轨道 = 描边色，旋转段 = 主色）。
+
+   **`display` 不许写**：B 站靠内联 `display: none` 收起这块，写死 `flex` 会变成常驻卡片。
+   同理只加 `margin-bottom`（隐藏时零影响），不动它的高度（72px 是 B 站定的）。 */
+html.bili-elite-dyn-opt .bili-dyn-list-loading {
+  box-sizing: border-box;
+  margin-bottom: var(--blie-dyn-gap);
+  background-color: var(--blie-dyn-surface);
+  border: 1px solid var(--blie-dyn-border);
+  border-radius: var(--blie-dyn-radius);
+  box-shadow: var(--blie-dyn-shadow);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-loading__text {
+  color: var(--blie-dyn-text-sub);
+}
+
+html.bili-elite-dyn-opt .bili-dyn-list-loading__text img {
+  display: none;
+}
+
+/* 圆环：18px + 2px 边，比 GIF 小一号，和 14px 的文字等高对齐；
+   `flex: none` 是必须的 —— 外层 `.bili-dyn-list-loading__text` 是 flex 行，
+   不给死尺寸的话圆环会被当成可压缩项，窄窗口下压成椭圆。 */
+html.bili-elite-dyn-opt .bili-dyn-list-loading__text::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border: 2px solid var(--blie-dyn-border);
+  border-top-color: var(--blie-dyn-accent);
+  border-radius: 50%;
+  animation: blie-dyn-loading-spin 0.8s linear infinite;
+}
+
+@keyframes blie-dyn-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 系统开了「减少动态效果」：留一个静态圆环当占位，别转 */
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-dyn-opt .bili-dyn-list-loading__text::before {
+    animation: none;
+  }
+}

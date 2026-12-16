@@ -146,11 +146,28 @@ function plainUrl(href: string): string {
       return ''
     if (!/^\/(?:video\/BV[0-9A-Za-z]+|bangumi\/play\/(?:ep|ss)\d+)/.test(url.pathname))
       return ''
-    return url.href
+    return secure(url.href)
   }
   catch {
     return ''
   }
+}
+
+/**
+ * 预取地址一律走 https（1.2.6 v003）。
+ *
+ * B 站有一部分卡片给的是 `http://i1.hdslb.com/...`（动态页的封面就常有），页面自己又是 https。
+ * 图片本体浏览器会**自动升级**成 https 再取，所以肉眼看不出来；但 `<link rel="prefetch">`
+ * 不在自动升级范围内 —— 控制台直接报一条
+ * 「Mixed Content: … requested an insecure prefetch resource 'http://i1.hdslb.com/…@672w_378h_1c.webp'」，
+ * 那条预取也被丢掉（用户截图里那条）。
+ * 所以**所有**要写进 `link.href` 的地址都先过一遍这里：`//host/x` 补 https:，
+ * `http://` 换 https://。http 页面（B 站不会）也照样升级，最多多吃一次跳转，不会出错。
+ */
+function secure(url: string): string {
+  if (url.startsWith('//'))
+    return `https:${url}`
+  return url.replace(/^http:\/\//i, 'https://')
 }
 
 /**
@@ -174,7 +191,7 @@ export function canonicalVideoUrl(href: string): string {
     if (isBangumi && url.pathname.endsWith('/'))
       url.pathname = url.pathname.slice(0, -1)
     url.hash = ''
-    return url.href
+    return secure(url.href)
   }
   catch {
     return ''
@@ -203,6 +220,22 @@ function selfUrl(): string {
 }
 
 /** 卡片封面 → 播放页封面：同一个 jpg，只换尺寸后缀（B 站图床的规则） */
+function appendPrefetchLink(url: string, asType: 'document' | 'image') {
+  const link = document.createElement('link')
+  link.rel = 'prefetch'
+  link.as = asType
+  link.href = url
+  const cleanup = () => {
+    link.onload = null
+    link.onerror = null
+    link.remove()
+  }
+  link.onload = cleanup
+  link.onerror = cleanup
+  document.head.appendChild(link)
+  window.setTimeout(cleanup, 15_000)
+}
+
 function prefetchPoster(anchor: HTMLAnchorElement) {
   if (posters.size >= POSTER_MAX)
     return
@@ -215,15 +248,11 @@ function prefetchPoster(anchor: HTMLAnchorElement) {
   const base = src.split('@')[0]
   if (!base || !/hdslb\.com\/bfs\//.test(base))
     return
-  const url = base + POSTER_SUFFIX
+  const url = secure(base) + POSTER_SUFFIX
   if (posters.has(url))
     return
   posters.add(url)
-  const link = document.createElement('link')
-  link.rel = 'prefetch'
-  link.as = 'image'
-  link.href = url
-  document.head.appendChild(link)
+  appendPrefetchLink(url, 'image')
 }
 
 /** 真的插了一条预取就返回 true。调用方靠它数「这一轮到底预取成了几张」 */
@@ -232,12 +261,7 @@ function prefetch(url: string): boolean {
   if (prefetched.size >= max || prefetched.has(url))
     return false
   prefetched.add(url)
-  const link = document.createElement('link')
-  link.rel = 'prefetch'
-  // as=document 让 Chrome 按「导航请求」的优先级和凭据模式去取，命中率才对得上实测
-  link.as = 'document'
-  link.href = url
-  document.head.appendChild(link)
+  appendPrefetchLink(url, 'document')
   return true
 }
 

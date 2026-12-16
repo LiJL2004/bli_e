@@ -1,67 +1,77 @@
-/* 设置键 ⚙ 的样式 · Google Material 悬浮按钮 */
+/* 设置键 ⚙ 的样式 · Material 3 Tonal FAB（1.2.6 v047 改版）
+
+   形状：48×48 / 16px 圆角方形（M3 FAB 的规格），不再是圆形亮蓝 ——
+   深蓝实心在这条右下角竖列里最抢眼，用户要求降成 Tonal 容器色。
+   颜色：`--gm3-primary-container` 底 + `--gm3-on-primary-container` 图标，
+   夜间由 `html.bili-elite-night` 自动切 #0842A0 / #D3E3FD。
+   交互：悬停上浮 2px、按下缩到 0.95 并把圆角推到 22px（M3 的「按下去变圆」）。
+   颜色全部读 `--gm3-*`（designTokens.css 里那份页面级令牌，跨 Shadow 继承得到）。 */
 .btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
   position: relative;
-  background: #1A73E8;
+  background: var(--gm3-primary-container);
   box-shadow:
-    0 1px 2px rgba(60, 64, 67, 0.30),
-    0 2px 6px 2px rgba(60, 64, 67, 0.15);
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 6px 2px var(--gm3-primary-state-active);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  color: #fff;
+  color: var(--gm3-on-primary-container);
   transition:
-    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 0.22s ease,
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-radius 0.2s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1),
     translate 0.22s ease,
     opacity 0.22s ease;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   overflow: hidden; /* 裁切涟漪 */
 }
-/* 状态层（M3 state layer）：涟漪由 ripple.ts 按点击坐标生成，这里只管悬停 / 按下的底色 */
+/* 状态层（M3 state layer）：涟漪由 ripple.ts 按点击坐标生成，这里只管悬停 / 按下的底色。
+   Tonal 按钮叠的是**前景色**（on-primary-container）8% / 12% —— 叠白层会越叠越亮。 */
 .btn::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: #FFFFFF;
+  background: var(--gm3-on-primary-container);
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: none;
 }
 .btn:hover::before { opacity: 0.08; }
-.btn:active::before { opacity: 0.16; }
+.btn:active::before { opacity: 0.12; }
 
 .btn:hover {
-  transform: scale(1.06);
+  transform: translateY(-2px);
   box-shadow:
-    0 1px 3px rgba(60, 64, 67, 0.30),
-    0 4px 8px 3px rgba(60, 64, 67, 0.15);
+    0 2px 4px rgba(0, 0, 0, 0.14),
+    0 4px 10px 3px var(--gm3-primary-state-active);
 }
 .btn:active {
-  transform: scale(0.90);
+  transform: scale(0.95);
+  border-radius: 22px;
   box-shadow:
-    0 1px 3px rgba(60, 64, 67, 0.30),
-    0 4px 8px 3px rgba(60, 64, 67, 0.15);
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 6px 2px var(--gm3-primary-state-active);
 }
 
-/* 命中区比视觉圆盘大一圈 */
+/* 命中区比视觉方块大一圈 */
 .btn::after {
   content: '';
   position: absolute;
   inset: -6px;
-  border-radius: 50%;
+  border-radius: 22px;
 }
 
-/* 「奶睿设置键」 */
+/* 「奶睿设置键」：形状跟主键一致，皮肤仍是奶睿那张图 */
 .btn.is-mascot {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   background-color: #FFD338;
   background-image:
     var(--bili-mascot-img, none),
@@ -73,23 +83,24 @@
   /* color 是 transparent（靠背景图显示），currentColor 做涟漪会看不见，单独给白色 */
   --blie-ripple-color: #FFFFFF;
   box-shadow:
-    0 1px 2px rgba(60, 64, 67, 0.30),
-    0 2px 6px 2px rgba(60, 64, 67, 0.15),
-    0 0 22px 6px rgba(255, 200, 30, 0.55);
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 6px 2px rgba(255, 200, 30, 0.35),
+    0 0 22px 6px rgba(255, 200, 30, 0.45);
 }
 .btn.is-mascot:hover {
-  transform: scale(1.06);
+  transform: translateY(-2px);
   box-shadow:
-    0 1px 3px rgba(60, 64, 67, 0.30),
-    0 4px 8px 3px rgba(60, 64, 67, 0.15),
-    0 0 30px 10px rgba(255, 200, 30, 0.70);
+    0 2px 4px rgba(0, 0, 0, 0.14),
+    0 4px 10px 3px rgba(255, 200, 30, 0.45),
+    0 0 30px 10px rgba(255, 200, 30, 0.55);
 }
 .btn.is-mascot:active {
-  transform: scale(0.92, 0.95);
+  transform: scale(0.95);
+  border-radius: 22px;
   box-shadow:
-    0 1px 3px rgba(60, 64, 67, 0.30),
-    0 4px 8px 3px rgba(60, 64, 67, 0.15),
-    0 0 16px 4px rgba(255, 200, 30, 0.55);
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 6px 2px rgba(255, 200, 30, 0.35),
+    0 0 16px 4px rgba(255, 200, 30, 0.45);
 }
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }

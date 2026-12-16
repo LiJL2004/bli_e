@@ -39,12 +39,28 @@
 (function () {
   'use strict'
 
+  /* 只干「顶层文档 + 我们自己的悬浮窗 iframe」这两帧（manifest 里给了 all_frames）。
+     悬浮窗是跨源 iframe（t.bilibili.com 嵌 www.bilibili.com）：B 站的图片查看器
+     （PhotoSwipe 实例）和播放器都在那一帧里，§11 不进去就拿不到 `window.pswp`，
+     悬浮窗里点评论区图片只能留在 B 站原版样式。
+     B 站自己的其它 iframe（广告 / 登录框 / 播放器）一律不碰 —— 它们以前本来也没跑过这段。
+     文件末尾那两段（§13 记录 keydown 监听 / §14 弹幕字号）是独立的顶层块，
+     不在这道闸门里：§13 只记「document 上的 keydown」，悬浮窗那一帧正需要它。 */
+  if (window.top !== window.self && location.search.indexOf('blie_embed') < 0)
+    return
+
   var w = window
   if (w.__blieGuard) return
   w.__blieGuard = true
 
   var LOG_BODY = '{"code":0}'
   var AD_BODY = '{"code":-400,"message":"no ad"}'
+  var LOG_BLOB_URL = ''
+  var AD_BLOB_URL = ''
+  try {
+    LOG_BLOB_URL = URL.createObjectURL(new Blob([LOG_BODY], { type: 'application/json' }))
+    AD_BLOB_URL = URL.createObjectURL(new Blob([AD_BODY], { type: 'application/json' }))
+  } catch (e) {}
 
   /** 主机名 + 路径片段 → 假响应体。路径片段为空串表示「该主机下全拦」。 */
   var RULES = [
@@ -92,7 +108,7 @@
     var s = typeof u === 'string' ? u : (u && u.url) || ''
     if (!s || s.indexOf('/bfs/vc/') === -1) return false
     if (location.hostname !== 'www.bilibili.com') return false
-    if (location.pathname !== '/' && location.pathname !== '/index.html') return false
+    if (!/^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/?)?(?:index\.html)?$/.test(location.pathname)) return false
     return document.documentElement.classList.contains('bili-elite-home-only')
   }
 
@@ -132,7 +148,7 @@
       if (body !== null) {
         try {
           args[0] = 'GET' // blob 只支持 GET，POST 会直接 onerror
-          args[1] = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
+          args[1] = (body === LOG_BODY ? LOG_BLOB_URL : AD_BLOB_URL) || URL.createObjectURL(new Blob([body], { type: 'application/json' }))
         }
         catch (e) {
           // 建不出 blob（极老内核 / 被别的脚本改过）→ 这一条原样放行，别把请求搞坏
@@ -206,29 +222,6 @@
   }
   catch (e) {}
 
-  /* 6) 编码偏好的收尾（1.2.3 v011：「4K 流畅加速」已删除）
-   *
-   * v004~v010 那个开关会把 B 站自己的 `bilibili_player_codec_prefer_type` 改成 `1`（HEVC），
-   * 原值存在 `bili-elite-codec-prev`。功能删了，但用户机器上的键还在 —— 不还回去，
-   * 他就永远停在 HEVC（码率只有 AVC 的 38%，画质更低），而面板里已经没有任何开关能改回来。
-   * 所以这里只做一件事：**发现是我们改的，就还原**，然后把三个键清干净。
-   * 没改过（没有 `-prev`）就什么都不做 —— 用户自己在播放器里选的编码不碰。
-   */
-  try {
-    var CODEC_KEY = 'bilibili_player_codec_prefer_type'
-    var CODEC_PREV = 'bili-elite-codec-prev'
-    var prevCodec = localStorage.getItem(CODEC_PREV)
-    if (prevCodec !== null) {
-      if (prevCodec === '')
-        localStorage.removeItem(CODEC_KEY)
-      else
-        localStorage.setItem(CODEC_KEY, prevCodec)
-      localStorage.removeItem(CODEC_PREV)
-    }
-    localStorage.removeItem('bili-elite-codec')
-  }
-  catch (e) {}
-
   /* 7) 播放页节点：当前节点 + 手动切换 + 节点测速（1.2.5 v020 重做）
    *
    * **这一节现在只做两件事**：
@@ -269,20 +262,6 @@
     var PROBE_EVT = 'bili-elite-cdn-probe'
     var PICK_EVT = 'bili-elite-cdn-picked'
     var PROBE_BYTES = 131072
-
-    /* 老版本留下的键：长期节点表、全局手动指定、开关镜像、重测次数 / 参考地址 ——
-     * 功能已经删了，留着只占地方（排查时还会误导）。装上就清一次，之后是空操作。
-     * 顺带清掉早期写在 localStorage 的四个「每页」键（现在只在 sessionStorage）。 */
-    try {
-      var legacy = ['bili-elite-cdn-rank', 'bili-elite-cdn-rank-ts', 'bili-elite-cdn-force',
-        'bili-elite-cdn', 'bili-elite-cdn-retest-times', 'bili-elite-cdn-retest-ref',
-        SCORES, HOSTS, APPLIED, STATE]
-      for (var li = 0; li < legacy.length; li++) {
-        // 只在真有值时才写一次：空转的 removeItem 会白给同源标签页发 storage 事件
-        if (localStorage.getItem(legacy[li]) !== null) localStorage.removeItem(legacy[li])
-      }
-    }
-    catch (e) {}
 
     function readTab(key) {
       try {
@@ -994,9 +973,67 @@ try {
       return origAddEL.apply(this, arguments)
     }
     wrappedAddEL.__blieWrapped = true
+    var origRemEL = EventTarget.prototype.removeEventListener
+    var wrappedRemEL = function (type, fn, opts) {
+      try {
+        if (type === 'keydown' && this === document && typeof fn === 'function') {
+          var cap = !!(opts && (opts === true || opts.capture))
+          for (var i = blieKeyHandlers.length - 1; i >= 0; i--) {
+            var it = blieKeyHandlers[i]
+            if (!it.removed && it.fn === fn && it.capture === cap) {
+              it.removed = true
+              it.fn = null
+            }
+          }
+        }
+      } catch (e4) {}
+      return origRemEL.apply(this, arguments)
+    }
     EventTarget.prototype.addEventListener = wrappedAddEL
+    EventTarget.prototype.removeEventListener = wrappedRemEL
     window.__blieKeyHandlers = blieKeyHandlers
   }
+}
+catch (e) {}
+
+/* §14 弹幕字号补刀（1.2.6 v004 / v017 / v018）
+   内容脚本发现弹幕被算小时派这个事件，
+   要写的「弹幕字号」（百分比，1 = 100%，可选 `,0`/`,1` 表示随屏幕缩放）放在 <html data-blie-dm-font> 上。
+   播放器实例只在页面世界有，所以这一步必须在这里做。
+   先微调一下再延迟写回目标值，避免播放器内部判定「与当前设置相同」或同帧批处理合并而跳过同步。 */
+try {
+  var blieDmRestoreTimer = 0
+  document.addEventListener('blie-elite:dm-font', function () {
+    var root = document.documentElement
+    var raw = root.getAttribute('data-blie-dm-font')
+    root.removeAttribute('data-blie-dm-font')
+    var parts = String(raw || '').split(',')
+    var v = parseFloat(parts[0] || '')
+    if (!isFinite(v) || v <= 0) return
+    var hasSync = parts.length > 1
+    var sync = parts[1] === '1'
+    try {
+      var p = window.player
+      if (p && typeof p.setDanmakuSetting === 'function') {
+        if (blieDmRestoreTimer) {
+          clearTimeout(blieDmRestoreTimer)
+          blieDmRestoreTimer = 0
+        }
+        var nudge = Math.round((v + 0.001) * 1000) / 1000
+        p.setDanmakuSetting({ fontsize: nudge })
+        blieDmRestoreTimer = setTimeout(function () {
+          blieDmRestoreTimer = 0
+          try {
+            var p2 = window.player
+            if (p2 && typeof p2.setDanmakuSetting === 'function')
+              p2.setDanmakuSetting(hasSync ? { fontsize: v, fullscreensync: sync } : { fontsize: v })
+          }
+          catch (e2) {}
+        }, 60)
+      }
+    }
+    catch (e) {}
+  })
 }
 catch (e) {}
 

@@ -1,3 +1,4 @@
+import { isHomePathname } from '../../shared/bilibiliDom'
 import { MSG_OPEN_TAB } from '~/shared/messages'
 import { get, onConfigChange } from '../config'
 import { chromeApi } from '../storage'
@@ -19,6 +20,7 @@ import {
   sectorPath,
 } from './quickWheelLayout'
 
+import { installRipple } from './ripple'
 import { markReturnPoint } from './returnRestore'
 import { LAYER_WHEEL, bindLayerToWebFullscreen } from './videoLayer'
 import { isPlayerImmersive, onPlayerScreenChange } from './playerMode'
@@ -53,7 +55,7 @@ const HOST_ID = 'bili-elite-wheel-host'
 
 /** 首页（`/` 或 `/index.html`）：与 floatingButtons.ts 的判定同源 */
 function isHomePage() {
-  return location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/.test(location.pathname)
+  return location.hostname === 'www.bilibili.com' && isHomePathname(location.pathname)
 }
 
 /** 动态页是独立域名 */
@@ -143,6 +145,8 @@ export function setupQuickWheel(): () => void {
   let open = false
   /** 卸载后不要再有任何异步回调去建 DOM */
   let disposed = false
+  /** 轮盘上的涟漪（装在这个 shadow 上，随整个模块卸载） */
+  let offRipple: (() => void) | null = null
 
   /** 展开时按下的那个键：中途改配置也不会让松手判定错乱 */
   let openedKey = ''
@@ -170,6 +174,9 @@ export function setupQuickWheel(): () => void {
     offLayer = bindLayerToWebFullscreen(host, LAYER_WHEEL)
 
     shadow = host.attachShadow({ mode: 'open' })
+    // 涟漪（1.2.6 v046）：轮盘靠「移动鼠标选中」，本来没有按下动作；但触摸 / 直接点图标
+    // 时给一颗反馈更完整。宿主是 46px 的圆，裁切与层级在 quickWheel.css 的 .chip-icon 上。
+    offRipple = installRipple(shadow, '.chip-icon')
     shadow.innerHTML = `
       <style>${wheelCss}</style>
       <div class="stage" id="stage">
@@ -189,10 +196,10 @@ export function setupQuickWheel(): () => void {
 
               </radialGradient>
               <radialGradient id="petal-fill-on" gradientUnits="userSpaceOnUse" cx="220" cy="220" r="210">
-                <stop offset="0.49" stop-color="#5C9EFF" stop-opacity="0.74" />
-                <stop offset="0.86" stop-color="#2F7BFF" stop-opacity="0.56" />
-                <stop offset="0.96" stop-color="#2F7BFF" stop-opacity="0.14" />
-                <stop offset="1" stop-color="#2F7BFF" stop-opacity="0" />
+                <stop offset="0.49" stop-color="var(--gm3-primary)" stop-opacity="0.74" />
+                <stop offset="0.86" stop-color="var(--gm3-primary)" stop-opacity="0.56" />
+                <stop offset="0.96" stop-color="var(--gm3-primary)" stop-opacity="0.14" />
+                <stop offset="1" stop-color="var(--gm3-primary)" stop-opacity="0" />
 
               </radialGradient>
               <radialGradient id="petal-fill-night" gradientUnits="userSpaceOnUse" cx="220" cy="220" r="210">
@@ -203,11 +210,11 @@ export function setupQuickWheel(): () => void {
                 <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
               </radialGradient>
               <radialGradient id="petal-fill-on-night" gradientUnits="userSpaceOnUse" cx="220" cy="220" r="210">
-                <stop offset="0.49" stop-color="#6FB0FF" stop-opacity="0.48" />
-                <stop offset="0.64" stop-color="#6FB0FF" stop-opacity="0.42" />
-                <stop offset="0.8" stop-color="#6FB0FF" stop-opacity="0.26" />
-                <stop offset="0.92" stop-color="#6FB0FF" stop-opacity="0.1" />
-                <stop offset="1" stop-color="#6FB0FF" stop-opacity="0" />
+                <stop offset="0.49" stop-color="var(--gm3-primary)" stop-opacity="0.48" />
+                <stop offset="0.64" stop-color="var(--gm3-primary)" stop-opacity="0.42" />
+                <stop offset="0.8" stop-color="var(--gm3-primary)" stop-opacity="0.26" />
+                <stop offset="0.92" stop-color="var(--gm3-primary)" stop-opacity="0.1" />
+                <stop offset="1" stop-color="var(--gm3-primary)" stop-opacity="0" />
               </radialGradient>
 
             </defs>
@@ -531,6 +538,8 @@ export function setupQuickWheel(): () => void {
     offConfig()
     offWheel()
     offScreen()
+    offRipple?.()
+    offRipple = null
 
     unbindStage()
     window.removeEventListener('keydown', onKeyDown, opts)

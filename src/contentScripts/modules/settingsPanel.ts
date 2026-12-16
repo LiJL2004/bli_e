@@ -1,5 +1,5 @@
 import type { FeatureKey } from '~/shared/features'
-import type { NumberParamDef } from './paramStore'
+import { type NumberParamDef, snapParamValue } from './paramStore'
 import { DEFAULT_CONFIG, groupFeatures } from '~/shared/features'
 import { get, getAll, onConfigChange, persist } from '../config'
 import { chromeGetURL } from '../storage'
@@ -17,6 +17,7 @@ import {
   type CdnState,
 } from './cdnBoost'
 import { registerFloatDock, setFloatDockPaused } from './floatDock'
+import { registerM3ShadowRoot } from './m3ThemeEngine'
 import { LAYER_SETTINGS, bindLayerToWebFullscreen } from './videoLayer'
 import {
   GLASS_PARAM_DEFS,
@@ -34,23 +35,7 @@ import {
   setHomeCardParam,
   type HomeCardParamKey,
 } from './homeCardConfig'
-import {
-  HOME_PANEL_PARAM_DEFS,
-  getHomePanelParams,
-  onHomePanelParamsChange,
-  resetHomePanelParams,
-  setHomePanelParam,
-  type HomePanelParamKey,
-} from './homePanelConfig'
 import { setNightMode } from './labFeatures'
-import {
-  PANEL_PARAM_DEFS,
-  getPanelParams,
-  onPanelParamsChange,
-  resetPanelParams,
-  setPanelParam,
-  type PanelParamKey,
-} from './panelConfig'
 import {
   getPanelHotkey,
   onPanelHotkeyChange,
@@ -111,6 +96,7 @@ import {
   type RailCardParamKey,
 } from './railCardConfig'
 import { installRipple } from './ripple'
+import { attachSlidingPill } from './slidingPill'
 import {
   SEARCH_CARD_PARAM_DEFS,
   getSearchCardParams,
@@ -119,21 +105,6 @@ import {
   setSearchCardParam,
   type SearchCardParamKey,
 } from './searchCardConfig'
-import {
-  SEARCH_BOX_PARAM_DEFS,
-
-  SEARCH_PANEL_PARAM_DEFS,
-  getSearchBoxParams,
-  getSearchPanelParams,
-  onSearchBoxParamsChange,
-  onSearchPanelParamsChange,
-  resetSearchBoxParams,
-  resetSearchPanelParams,
-  setSearchBoxParam,
-  setSearchPanelParam,
-  type SearchBoxParamKey,
-  type SearchPanelParamKey,
-} from './searchConfig'
 import {
   WHEEL_GLASS_PARAM_DEFS,
   applyWheelGlassVars,
@@ -185,21 +156,14 @@ interface WiredGroup {
   sync: () => void
 }
 
-/** 面板材质的模糊 / 遮罩写入 CSS 变量（供 panel.css 使用） */
-function applyPanelParams() {
-  const { blur, tint } = getPanelParams()
-  const root = document.documentElement.style
-  root.setProperty('--bili-panel-blur', `${blur}px`)
-  root.setProperty('--bili-panel-tint', `${Math.min(100, Math.max(0, tint)) / 100}`)
-}
-
 /** 「设置面板缩放」写入 CSS 变量（panel.css 用它整体 scale；100% = SCALE_BASE 倍基准） */
 function applyPanelScale() {
   const { scale } = getPanelScale()
   document.documentElement.style.setProperty('--bili-panel-scale', String((scale / 100) * SCALE_BASE))
 }
 
-/** 新增一种「材质」时，只需在这里加一项：卡片、滑块、同步、开关联动都会自动生效 */
+/** 新增一种「材质」时，只需在这里加一项：卡片、滑块、同步、开关联动都会自动生效。
+ *  1.2.6 v041 删掉了 searchbox / searchpanel / homepanel / panel 四组（用户要求）。 */
 const PARAM_GROUPS: ParamGroup[] = [
   {
     kind: 'glass',
@@ -216,39 +180,6 @@ const PARAM_GROUPS: ParamGroup[] = [
     set: (k, v) => setTopbarParam(k as TopbarParamKey, v),
     onChange: onTopbarParamsChange,
     feature: 'topbarGlass',
-  },
-  {
-    kind: 'searchbox',
-    defs: SEARCH_BOX_PARAM_DEFS,
-    get: getSearchBoxParams,
-    set: (k, v) => setSearchBoxParam(k as SearchBoxParamKey, v),
-    onChange: onSearchBoxParamsChange,
-    feature: 'searchBoxGlass',
-  },
-  {
-    kind: 'searchpanel',
-    defs: SEARCH_PANEL_PARAM_DEFS,
-    get: getSearchPanelParams,
-    set: (k, v) => setSearchPanelParam(k as SearchPanelParamKey, v),
-    onChange: onSearchPanelParamsChange,
-    feature: 'searchPanelGlass',
-  },
-  {
-    kind: 'homepanel',
-    defs: HOME_PANEL_PARAM_DEFS,
-    get: getHomePanelParams,
-    set: (k, v) => setHomePanelParam(k as HomePanelParamKey, v),
-    onChange: onHomePanelParamsChange,
-    feature: 'homePanelGlass',
-  },
-  {
-    kind: 'panel',
-    defs: PANEL_PARAM_DEFS,
-    get: getPanelParams,
-    set: (k, v) => setPanelParam(k as PanelParamKey, v),
-    onChange: onPanelParamsChange,
-    feature: 'panelGlass',
-    afterChange: applyPanelParams,
   },
   {
     kind: 'wheelglass',
@@ -412,7 +343,7 @@ const NAV_ICONS: Record<string, string> = {
  * 每改一次代码把 v 后面 +1（v001 → v002 …），正式版本号升级时才重置回 v001。
  * 规则写在 `.opencode/skills/bili-elite/SKILL.md` 的「版本、发布与图标」一节。
  */
-const DEV_VERSION = '1.2.5 v061'
+const DEV_VERSION = '1.3.0 v014'
 
 
 
@@ -432,10 +363,12 @@ export function setupSettingsPanel(): () => void {
     'position:fixed!important',
     'top:auto!important',
     'left:auto!important',
-    'bottom:180px!important',
+    // 1.2.6 v047：⚙ 换成 M3 的 48×48 圆角方形 FAB，宿主跟着放大；
+    // bottom 从 180 收到 176，与上面那列浮钮的间距保持 10px 不变
+    'bottom:176px!important',
     'right:24px!important',
-    'width:44px',
-    'height:44px',
+    'width:48px',
+    'height:48px',
     'pointer-events:auto',
   ].join(';')
   ;(document.documentElement || document.body).appendChild(host)
@@ -443,6 +376,10 @@ export function setupSettingsPanel(): () => void {
   const offLayer = bindLayerToWebFullscreen(host, LAYER_SETTINGS)
 
   const shadow = host.attachShadow({ mode: 'open' })
+
+  // Material 3 的变量要挂在**面板宿主**上（1.2.6 v046 起页面上的组件都读 `:root` 那份，
+  // 这一步是给将来「按组件换肤」留的入口：`:host([data-bili-m3])` 在 shadow 里才有得匹配）。
+  registerM3ShadowRoot(shadow)
 
   /**
    * 面板样式（panel.css，近千行、7 处 backdrop-filter）延迟到第一次打开才注入。
@@ -476,6 +413,14 @@ export function setupSettingsPanel(): () => void {
   }
 
   const groups = groupFeatures()
+  // 面板里不渲染的开关（FeatureDef.hidden）：1.2.6 v071 起「播放页半顶栏」下线。
+  // **只过滤渲染**，不动 FEATURES —— 「恢复默认」仍按 DEFAULT_CONFIG 把它写成 false，
+  // 别的模块 get(key) 也不会读到 undefined。整组都被隐藏时连这一页一起去掉，
+  // 否则左侧会多出一个点开是空白的分类。
+  for (const name of Object.keys(groups)) {
+    groups[name] = groups[name].filter(f => !f.hidden)
+    if (!groups[name].length) delete groups[name]
+  }
   const groupNames = Object.keys(groups)
 
   const rangeRowHtml = (kind: string, d: NumberParamDef<string>, withPreview = false) => {
@@ -495,7 +440,7 @@ export function setupSettingsPanel(): () => void {
           <button class="range-val" type="button" data-${kind}-val="${d.key}"></button>
         </div>
         <div class="range-wrap">
-          <input type="range" class="range" min="${d.min}" max="${d.max}" step="${d.step}" data-${kind}="${d.key}">
+          <input type="range" class="range" min="${d.min}" max="${d.max}" step="any" data-${kind}="${d.key}">
         </div>
       </div>`
   }
@@ -826,6 +771,17 @@ export function setupSettingsPanel(): () => void {
   const confirmCancel = shadow.getElementById('confirm-cancel')!
   const confirmOk = shadow.getElementById('confirm-ok')!
   const navItems = Array.from(shadow.querySelectorAll<HTMLButtonElement>('.nav-item'))
+  const navEl = shadow.getElementById('nav') as HTMLElement
+  /**
+   * 左侧分类的滑动指示块（1.3.0 v002）：选中底色由 `.blie-slide-pill` 画，
+   * `.nav-item.is-active` 自己那份在 panel.css 里已经改成透明（见那边的注释）。
+   * 面板常驻 DOM、只是 visibility 切换，所以挂一次就够；清理函数交给 cleanups。
+   */
+  const offNavPill = attachSlidingPill(navEl, {
+    itemSelector: '.nav-item',
+    activeSelector: '.is-active',
+    pillBg: 'var(--gm3-secondary-container)',
+  })
   const pages = Array.from(shadow.querySelectorAll<HTMLElement>('.page'))
   // 卡片默认 overflow:hidden（为了裁圆角），而悬停提示要能从卡片边界探出去。
   // 这里按「有没有感叹号」统一打标（见 panel.css 的 .setting-block.is-tip），
@@ -1015,14 +971,6 @@ export function setupSettingsPanel(): () => void {
 
   // 面板尺寸由 panel.css 固定（宽高都是 min(固定值, 视口)），无需 JS 计算
 
-  /** 「设置面板材质」开关：开启时套用毛玻璃，关闭时用不透明卡片 */
-  function applyPanelGlass() {
-    const glass = !!getAll().panelGlass
-    panel.classList.toggle('is-glass', glass)
-    // 确认弹窗与面板是同一种材质，跟着一起切
-    confirmMask.classList.toggle('is-glass', glass)
-  }
-
   /** 「奶睿设置键」：把右下角的 ⚙ 换成奶睿形象（默认关闭，见 features.ts 的 mascotButton） */
   function applyMascotButton() {
     const on = !!getAll().mascotButton
@@ -1068,66 +1016,163 @@ export function setupSettingsPanel(): () => void {
     sw.classList.add('is-toggle')
   }
 
-  const cleanups: Array<() => void> = [offLayer, offRipple]
+  const cleanups: Array<() => void> = [offLayer, offRipple, offNavPill]
   const wired: WiredGroup[] = []
+
+  // 滑块自由拖拽：记录每个滑块的连续位置（只读/写 localStorage，不影响 sync 配额），
+  // 拖拽结束或重开面板/刷新页面后仍停在松手时的任意位置；胶囊手动输入、键盘微调或恢复默认时清除。
+  const SLIDER_POS_KEY = 'bili-elite-slider-pos'
+  const sliderPos: Record<string, number> = (() => {
+    try {
+      const raw = localStorage.getItem(SLIDER_POS_KEY)
+      if (!raw) return {}
+      const parsed = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object') return {}
+      const out: Record<string, number> = {}
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
+      }
+      return out
+    }
+    catch {
+      return {}
+    }
+  })()
+
+  function saveSliderPos() {
+    try {
+      if (Object.keys(sliderPos).length === 0)
+        localStorage.removeItem(SLIDER_POS_KEY)
+      else
+        localStorage.setItem(SLIDER_POS_KEY, JSON.stringify(sliderPos))
+    }
+    catch {
+      /* noop */
+    }
+  }
+
+  function resolveSliderPos(id: string, def: NumberParamDef<string>, value: number): number {
+    const saved = sliderPos[id]
+    if (
+      typeof saved === 'number'
+      && Number.isFinite(saved)
+      && saved >= def.min
+      && saved <= def.max
+      && snapParamValue(def, saved) === value
+    ) {
+      return saved
+    }
+    if (id in sliderPos) delete sliderPos[id]
+    return value
+  }
+
+  function wireSliderControl(opts: {
+    id: string
+    input: HTMLInputElement
+    valEl: HTMLElement | null
+    def: NumberParamDef<string>
+    getVal: () => number
+    setVal: (v: number) => void
+    syncOne: () => void
+  }) {
+    const { id, input, valEl, def, getVal, setVal, syncOne } = opts
+
+    const onInput = () => {
+      const raw = Number.parseFloat(input.value)
+      if (!Number.isFinite(raw)) return
+      sliderPos[id] = raw
+      updateRangeFill(input)
+      const snapped = snapParamValue(def, raw)
+      setVal(snapped)
+      if (valEl) valEl.textContent = def.fmt(snapped)
+    }
+
+    const onChange = () => {
+      saveSliderPos()
+    }
+
+    const onKeydown = (e: KeyboardEvent) => {
+      let delta = 0
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = def.step
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -def.step
+      else return
+      e.preventDefault()
+      const next = snapParamValue(def, getVal() + delta)
+      delete sliderPos[id]
+      saveSliderPos()
+      setVal(next)
+      syncOne()
+    }
+
+    input.addEventListener('input', onInput)
+    input.addEventListener('change', onChange)
+    input.addEventListener('keydown', onKeydown)
+    cleanups.push(() => {
+      input.removeEventListener('input', onInput)
+      input.removeEventListener('change', onChange)
+      input.removeEventListener('keydown', onKeydown)
+    })
+
+    if (valEl) {
+      const onValClick = (e: Event) => {
+        e.stopPropagation()
+        if (valEl.closest('.item-range')?.classList.contains('is-disabled')) return
+        const ed = def.edit
+        startValueEdit({
+          el: valEl,
+          value: ed ? ed.to(getVal()) : getVal(),
+          min: ed ? ed.to(def.min) : def.min,
+          max: ed ? ed.to(def.max) : def.max,
+          step: def.step,
+          commit: (v) => {
+            delete sliderPos[id]
+            saveSliderPos()
+            setVal(ed ? ed.from(v) : v)
+            syncOne()
+          },
+          restore: () => syncOne(),
+        })
+      }
+      valEl.addEventListener('click', onValClick)
+      cleanups.push(() => valEl.removeEventListener('click', onValClick))
+    }
+  }
 
   // 统一接线：每个参数组负责自己的滑块渲染、同步与回写
   for (const g of PARAM_GROUPS) {
     const gInputs = Array.from(shadow.querySelectorAll<HTMLInputElement>(`input[data-${g.kind}]`))
-    const fmt = (key: string) => {
+    const valEl = (key: string) => shadow.querySelector<HTMLElement>(`[data-${g.kind}-val="${key}"]`)
+
+    const syncOneInput = (input: HTMLInputElement, params = g.get()) => {
+      const key = input.dataset[g.kind] as string
       const def = g.defs.find(d => d.key === key)
-      return def ? def.fmt(g.get()[key]) : ''
+      if (!def) return
+      const v = params[key]
+      input.value = String(resolveSliderPos(`${g.kind}:${key}`, def, v))
+      updateRangeFill(input)
+      const el = valEl(key)
+      if (el) el.textContent = def.fmt(v)
     }
-    const valEl = (key: string) => shadow.querySelector(`[data-${g.kind}-val="${key}"]`)
 
     const sync = () => {
       const params = g.get()
-      for (const input of gInputs) {
-        const key = input.dataset[g.kind] as string
-        input.value = String(params[key])
-        updateRangeFill(input)
-        const el = valEl(key)
-        if (el) el.textContent = fmt(key)
-      }
+      for (const input of gInputs) syncOneInput(input, params)
       syncPreview(g, params)
     }
 
     for (const input of gInputs) {
       const key = input.dataset[g.kind] as string
-      const handler = () => {
-        g.set(key, Number.parseFloat(input.value))
-        updateRangeFill(input)
-        const el = valEl(key)
-        if (el) el.textContent = fmt(key)
-      }
-      input.addEventListener('input', handler)
-      cleanups.push(() => input.removeEventListener('input', handler))
-    }
-
-    // 数值胶囊：点一下就地编辑。所属开关关掉时那一行是 disabled 状态，不允许改。
-    for (const el of Array.from(shadow.querySelectorAll<HTMLElement>(`[data-${g.kind}-val]`))) {
-      const key = el.dataset[`${g.kind}Val`] as string
-      const onValClick = (e: Event) => {
-        e.stopPropagation()
-        const def = g.defs.find(d => d.key === key)
-        if (!def) return
-        if (el.closest('.item-range')?.classList.contains('is-disabled')) return
-        // 胶囊上显示的可能不是原始值（如「偏暗 6」），edit 负责两边换算，
-        // 保证「点开看到的数字」=「胶囊上那个数字」
-        const ed = def.edit
-        startValueEdit({
-          el,
-          value: ed ? ed.to(g.get()[key]) : g.get()[key],
-          min: ed ? ed.to(def.min) : def.min,
-          max: ed ? ed.to(def.max) : def.max,
-          step: def.step,
-          commit: v => g.set(key, ed ? ed.from(v) : v),
-          // Esc / 非法输入：重新渲染一遍，把胶囊上的文字恢复回来
-          restore: () => syncUI(),
-        })
-      }
-      el.addEventListener('click', onValClick)
-      cleanups.push(() => el.removeEventListener('click', onValClick))
+      const def = g.defs.find(d => d.key === key)
+      if (!def) continue
+      wireSliderControl({
+        id: `${g.kind}:${key}`,
+        input,
+        valEl: valEl(key),
+        def,
+        getVal: () => g.get()[key],
+        setVal: v => g.set(key, v),
+        syncOne: () => syncOneInput(input),
+      })
     }
 
     cleanups.push(g.onChange(() => {
@@ -1184,13 +1229,11 @@ export function setupSettingsPanel(): () => void {
       setRangesEnabled(g.inputs, !!cfg[g.feature])
     }
     applyToggleDeps(cfg)
-    applyPanelGlass()
     applyMascotButton()
     // 快捷功能：按键胶囊的文字 + 编辑器的配色。编辑器是 .panel 的兄弟节点，
-    // 拿不到 .panel.is-night / .is-glass，所以这两个类得自己切一份
+    // 拿不到 .panel.is-night，所以这个类得自己切一份
     paintKeyCaps()
     wheelEditor.classList.toggle('is-night', !!cfg.nightMode)
-    wheelEditor.classList.toggle('is-glass', !!cfg.panelGlass)
     if (wheelEditor.classList.contains('show')) renderEditor()
 
     // 「动效增强」里的开关只切面板自己的类名，样式全在 panel.css：
@@ -1403,32 +1446,20 @@ export function setupSettingsPanel(): () => void {
 
   function syncScale() {
     const v = getPanelScale().scale
-    scaleInput.value = String(v)
+    scaleInput.value = String(resolveSliderPos(`scale:${SCALE_DEF.key}`, SCALE_DEF, v))
     updateRangeFill(scaleInput)
     if (scaleValEl) scaleValEl.textContent = SCALE_DEF.fmt(v)
   }
 
-  // 缩放值同样可以点着改
-  if (scaleValEl) {
-    const onScaleValClick = (e: Event) => {
-      e.stopPropagation()
-      startValueEdit({
-        el: scaleValEl,
-        value: getPanelScale().scale,
-        min: SCALE_DEF.min,
-        max: SCALE_DEF.max,
-        step: SCALE_DEF.step,
-        commit: v => setPanelScale('scale', v),
-        restore: () => syncScale(),
-      })
-    }
-    scaleValEl.addEventListener('click', onScaleValClick)
-    cleanups.push(() => scaleValEl.removeEventListener('click', onScaleValClick))
-  }
-
-  const onScaleInput = () => setPanelScale('scale', Number.parseFloat(scaleInput.value))
-  scaleInput.addEventListener('input', onScaleInput)
-  cleanups.push(() => scaleInput.removeEventListener('input', onScaleInput))
+  wireSliderControl({
+    id: `scale:${SCALE_DEF.key}`,
+    input: scaleInput,
+    valEl: scaleValEl,
+    def: SCALE_DEF,
+    getVal: () => getPanelScale().scale,
+    setVal: v => setPanelScale('scale', v),
+    syncOne: syncScale,
+  })
   cleanups.push(onPanelScaleChange(() => {
     applyPanelScale()
     syncScale()
@@ -1436,19 +1467,20 @@ export function setupSettingsPanel(): () => void {
 
   // 「图片查看器」的两个参数：同样不属于任何开关，单独渲染与接线
   const viewerInputs = Array.from(shadow.querySelectorAll<HTMLInputElement>('input[data-viewer]'))
+  const syncOneViewer = (input: HTMLInputElement, p = getViewerParams()) => {
+    const key = input.getAttribute('data-viewer') as ViewerParamKey | null
+    const def = key ? VIEWER_PARAM_DEFS.find(d => d.key === key) : null
+    if (!key || !def)
+      return
+    input.value = String(resolveSliderPos(`viewer:${key}`, def, p[key]))
+    updateRangeFill(input)
+    const valEl = shadow.querySelector<HTMLElement>(`[data-viewer-val="${key}"]`)
+    if (valEl)
+      valEl.textContent = def.fmt(p[key])
+  }
   const syncViewer = () => {
     const p = getViewerParams()
-    for (const input of viewerInputs) {
-      const key = input.getAttribute('data-viewer') as ViewerParamKey | null
-      if (!key)
-        continue
-      input.value = String(p[key])
-      updateRangeFill(input)
-      const valEl = shadow.querySelector<HTMLElement>(`[data-viewer-val="${key}"]`)
-      const def = VIEWER_PARAM_DEFS.find(d => d.key === key)
-      if (valEl && def)
-        valEl.textContent = def.fmt(p[key])
-    }
+    for (const input of viewerInputs) syncOneViewer(input, p)
   }
 
   for (const input of viewerInputs) {
@@ -1457,27 +1489,15 @@ export function setupSettingsPanel(): () => void {
     if (!key || !def)
       continue
 
-    const onViewerInput = () => setViewerParam(key, Number.parseFloat(input.value))
-    input.addEventListener('input', onViewerInput)
-    cleanups.push(() => input.removeEventListener('input', onViewerInput))
-
-    const valEl = shadow.querySelector<HTMLElement>(`[data-viewer-val="${key}"]`)
-    if (valEl) {
-      const onViewerValClick = (e: Event) => {
-        e.stopPropagation()
-        startValueEdit({
-          el: valEl,
-          value: getViewerParams()[key],
-          min: def.min,
-          max: def.max,
-          step: def.step,
-          commit: v => setViewerParam(key, v),
-          restore: () => syncViewer(),
-        })
-      }
-      valEl.addEventListener('click', onViewerValClick)
-      cleanups.push(() => valEl.removeEventListener('click', onViewerValClick))
-    }
+    wireSliderControl({
+      id: `viewer:${key}`,
+      input,
+      valEl: shadow.querySelector<HTMLElement>(`[data-viewer-val="${key}"]`),
+      def,
+      getVal: () => getViewerParams()[key],
+      setVal: v => setViewerParam(key, v),
+      syncOne: () => syncOneViewer(input),
+    })
   }
   cleanups.push(onViewerParamsChange(() => syncViewer()))
   syncViewer()
@@ -1753,7 +1773,6 @@ export function setupSettingsPanel(): () => void {
   // 页面快捷键（刷新 / 回到顶部）同理
   cleanups.push(onQuickKeysChange(() => paintKeyCaps()))
 
-  applyPanelParams()
   applyPanelScale()
   syncScale()
   syncUI()
@@ -1801,13 +1820,11 @@ export function setupSettingsPanel(): () => void {
    * 别在下面加 `localStorage.clear()` / `sessionStorage.clear()` 之类的调用。
    */
   function restoreDefaults() {
+    for (const k of Object.keys(sliderPos)) delete sliderPos[k]
+    saveSliderPos()
     persist({ ...DEFAULT_CONFIG })
     resetGlassParams()
     resetTopbarParams()
-    resetSearchBoxParams()
-    resetSearchPanelParams()
-    resetHomePanelParams()
-    resetPanelParams()
     resetPreloadParams()
     resetHomeCardParams()
     resetSearchCardParams()
@@ -1822,7 +1839,6 @@ export function setupSettingsPanel(): () => void {
 
     // 四颗按键胶囊在绑定态下会停在「请按键…」，恢复默认要把它们都收回来
     setListening(null)
-    applyPanelParams()
 
     applyPanelScale()
     syncUI()
@@ -1936,8 +1952,6 @@ export function setupSettingsPanel(): () => void {
     cleanups.forEach((fn) => { try { fn() } catch { /* noop */ } })
     offDock()
     host.remove()
-    document.documentElement.style.removeProperty('--bili-panel-blur')
-    document.documentElement.style.removeProperty('--bili-panel-tint')
     document.documentElement.style.removeProperty('--bili-panel-scale')
     ;(window as any).__biliEliteSettingsInjected__ = false
   }

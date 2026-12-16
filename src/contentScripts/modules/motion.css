@@ -1,0 +1,169 @@
+/* ===== 全站通用动效层：Google Material 3 节奏（无页面前缀，全站可用） =====
+ *
+ * 注入方式：
+ *   由 designTokens.ts 的 injectDesignTokens() 在 document_start 一并注入，
+ *   搜索页 / 空间页 / 播放页 / 首页天然可用，无需额外调用 setup。
+ *   所有时长与缓动一律复用 designTokens.css 的 --bili-dur-* / --bili-ease-*。
+ *   每条规则均采用双写类名（(0,2,0) 起），参考 ripple.css 先例，确保压过
+ *   topbar.css §12.4（.bili-elite-card-in）与 B 站原生 transition。
+ *
+ * 怎么用：
+ *   1. .blie-motion-lift    悬停微抬升（退出平滑回 none）。
+ *                           可选变量：--blie-lift-y（默认 -2px）、--blie-lift-scale（默认 1）。
+ *   2. .blie-motion-press   按下弹性回弹（:active + --bili-ease-spring）。
+ *                           可选变量：--blie-press-scale（默认 0.94）。
+ *   3. .blie-motion-pop     浮层/菜单展开收起（配合 .is-open 切换，含 scale + translate + opacity）。
+ *                           可选变量：--blie-pop-origin（默认 top right）。
+ *   4. .blie-motion-stagger 新插入元素级联入场（读取 --blie-i，每格 22ms，上限 11 格）。
+ *                           动画结束后建议在 animationend 清掉类名与 --blie-i。
+ *   5. .blie-slide-pill     一排胶囊里的滑动指示块。**节点不要手写**，交给
+ *                           slidingPill.ts 的 attachSlidingPill()（它负责几何与重排监听）。
+ *
+ * 调用示例 1 — 搜索页（Search）：
+ *   // 搜索结果卡片：悬停微抬升 + 新加载批次错峰入场
+ *   card.classList.add('blie-motion-lift', 'blie-motion-stagger')
+ *   card.style.setProperty('--blie-i', String(Math.min(index, 11)))
+ *   // 筛选标签/排序按钮：按下弹性反馈
+ *   filterChip.classList.add('blie-motion-press')
+ *
+ * 调用示例 2 — 空间页（Space）：
+ *   // 投稿卡片：悬停仅微放大封面（覆盖 --blie-lift-y: 0; --blie-lift-scale: 1.02）
+ *   coverImg.classList.add('blie-motion-lift')
+ *   // 空间操作浮层菜单：切换 .is-open 控制展开/收起
+ *   menuPanel.classList.add('blie-motion-pop')
+ *   menuPanel.classList.toggle('is-open', open)
+ */
+
+/* 1. 悬停抬升（translate / scale，退出平滑回零值） */
+.blie-motion-lift.blie-motion-lift {
+  /* 显式写零值而不是 none：none 能不能插值要看浏览器把不把它当恒等变换，
+     写死 0 0 / 1 就没有歧义，退出悬停一定平滑 */
+  translate: 0 0;
+  scale: 1;
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    scale var(--bili-dur-base) var(--bili-ease-out);
+}
+
+.blie-motion-lift.blie-motion-lift:hover {
+  translate: 0 var(--blie-lift-y, -2px);
+  scale: var(--blie-lift-scale, 1);
+}
+
+/* 2. 按下回弹（:active 使用弹簧缓动） */
+.blie-motion-press.blie-motion-press {
+  scale: 1;
+  transition: scale var(--bili-dur-fast) var(--bili-ease-spring);
+}
+
+.blie-motion-press.blie-motion-press:active {
+  scale: var(--blie-press-scale, 0.94);
+}
+
+/* 3. 浮层展开（配合 .is-open，scale + translate + opacity） */
+.blie-motion-pop.blie-motion-pop {
+  transform-origin: var(--blie-pop-origin, top right);
+  opacity: 0;
+  scale: 0.94;
+  translate: 0 -4px;
+  transition:
+    opacity var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease),
+    translate var(--bili-dur-fast) var(--bili-ease);
+}
+
+.blie-motion-pop.blie-motion-pop.is-open {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--bili-dur-base) var(--bili-ease-out),
+    scale var(--bili-dur-base) var(--bili-ease-out),
+    translate var(--bili-dur-base) var(--bili-ease-out);
+}
+
+/* 4. 级联入场（读取 --blie-i，每格 22ms，上限 11） */
+@keyframes blie-motion-stagger-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.blie-motion-stagger.blie-motion-stagger {
+  animation: blie-motion-stagger-in var(--bili-dur-base) var(--bili-ease-out) backwards;
+  animation-delay: calc(min(var(--blie-i, 0), 11) * 22ms);
+}
+
+/* 5. M3 标准弹簧滑块（slidingPill.ts 创建节点，这里只画样子）
+   容器加 .blie-slide-track、里面插一颗绝对定位的 span.blie-slide-pill，位置 / 宽高由 JS
+   按选中项的 offset* 实时写进来 —— 换选中项时同一块底色滑过去，而不是各淡各的。
+
+   底色取 --blie-slide-bg（各模块传自己的选中色），默认 M3 Secondary Container。 */
+.blie-slide-pill.blie-slide-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background-color: var(--blie-slide-bg, var(--gm3-secondary-container));
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width, height;
+  /* 280ms + 轻微过冲：M3 Expressive 的标准弹簧手感，不做额外果冻形变 */
+  transition:
+    transform 280ms cubic-bezier(0.34, 1.32, 0.64, 1),
+    width 280ms cubic-bezier(0.34, 1.32, 0.64, 1),
+    height 280ms cubic-bezier(0.34, 1.32, 0.64, 1),
+    opacity 150ms ease;
+}
+
+/* 滑块宿主里的按钮必须提一层：滑块是 z-index: 0 的绝对定位块，按钮是 `position: relative`
+   + `z-index: auto` —— 同级时按 DOM 顺序绘制，滑块又插在最前面，按钮自己的底色（悬停状态层）
+   会把它盖掉。提一层之后滑块永远是底色，文字 / 图标仍在最上面。
+
+   直接子元素那条覆盖「一排胶囊就是这个容器的子项」（消息中心左侧分类、直播页条件栏）；
+   后面两条按类名兜住「按钮被一层 flex 包着」的情况（搜索页 `.conditions-order` 里的
+   `.vui_button--tab` 就是这种，`>` 命中不到）。 */
+.blie-slide-track > :not(.blie-slide-pill),
+.blie-slide-track .nav-item,
+.blie-slide-track .message-sidebar__item {
+  position: relative;
+  z-index: 1;
+}
+
+/* 6. 无障碍降级：关闭位移、缩放与入场动画，并将浮层起始态一并归零防闪烁 */
+@media (prefers-reduced-motion: reduce) {
+  .blie-motion-lift.blie-motion-lift,
+  .blie-motion-press.blie-motion-press,
+  .blie-motion-pop.blie-motion-pop,
+  .blie-motion-pop.blie-motion-pop.is-open,
+  .blie-slide-pill.blie-slide-pill {
+    transition: none;
+  }
+
+  .blie-motion-lift.blie-motion-lift:hover {
+    translate: 0 0;
+    scale: 1;
+  }
+
+  .blie-motion-press.blie-motion-press:active {
+    scale: 1;
+  }
+
+  .blie-motion-pop.blie-motion-pop,
+  .blie-motion-pop.blie-motion-pop.is-open {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+
+  .blie-motion-stagger.blie-motion-stagger {
+    animation: none;
+  }
+}

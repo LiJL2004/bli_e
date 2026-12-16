@@ -1,4 +1,5 @@
 import { get, onConfigChange, persist } from '../config'
+import { setM3NightMode } from './m3ThemeEngine'
 import { prefersReducedMotion } from './designTokens'
 import nightCss from './night.css?inline'
 
@@ -125,6 +126,9 @@ function apply() {
   const root = document.documentElement.classList
   nightOn = !!get('nightMode')
   root.toggle(ROOT_NIGHT, nightOn)
+  // M3 配色跟着一起切：面板 / 顶栏浮层吃的是算出来的深色方案，
+  // 晚一步就会「页面黑了、浮层还是亮的」（见 m3ThemeEngine 的 setM3NightMode）
+  setM3NightMode(nightOn)
   // **样式表和观察器都只在「真的要开灯」时才上**（1.2.0 v005）。
   // 夜间模式默认关着，而 night.css 有 14.5KB、两个观察器还分别盯着 <head> 整棵子树
   // 和 <html> 的 class —— B 站首屏往 <head> 里插几十个节点，那两个回调白跑一整个加载期。

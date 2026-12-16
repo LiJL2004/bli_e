@@ -17,6 +17,12 @@ export interface FeatureDef {
    * 只给「光看标签看不出开了会怎样」的开关写，别给每一项都挂一颗。
    */
   hint?: string
+  /**
+   * 设置面板里**不渲染**这一行（1.2.6 v071，用在「下线但先留着代码」的开关上）。
+   * 功能本身仍在：key 还在 FEATURES 里，所以「恢复默认」照样按 default 写回，
+   * 别的模块 get(key) 也不会读到 undefined —— 只是用户看不到、也就点不到。
+   */
+  hidden?: boolean
 }
 
 export const FEATURES = [
@@ -44,19 +50,13 @@ export const FEATURES = [
   // 顶栏渐变：玻璃从「实色一条」变成「上实下透」，越往下越透、和页面内容接上。
   // 挂在「顶栏材质」卡片里（under），材质关掉时这一行跟着变灰
   { key: 'topbarFade', label: '渐变', default: true, group: '高级材质', under: 'topbarGlass' },
-  // 1.1.6 v011：搜索框 / 搜索面板 / 触发面板三块材质默认关闭（用户要求）。
-  // 只有「顶栏」那块仍默认开 —— 它决定的是顶栏本体，不是弹出来的浮层。
-  { key: 'searchBoxGlass', label: '材质', default: false, group: '高级材质', note: '搜索框' },
-  { key: 'searchPanelGlass', label: '材质', default: false, group: '高级材质', note: '搜索面板' },
-  // 悬停顶栏「首页」展开的频道面板（自绘 #bili-elite-home-panel）+ 右侧头像 / 消息 /
-  // 动态 / 收藏 / 历史的悬停浮层 + 首页卡片右下角「⋮」的悬停菜单。两个滑块的默认值与
-  // 「搜索面板材质」一致（38px / 61%），因为都是弹出来的浮层，观感要统一。
-  // 1.1.1：卡片的「⋮」菜单并进这一块材质（同一个开关、同一组滑块，见 topbar.css §7.5）。
-  { key: 'homePanelGlass', label: '材质', default: false, group: '高级材质', note: '触发面板' },
-  // 设置面板材质：默认关闭。它是唯一一块「盖在设置面板上」的材质 —— 面板本身要
-  // 长时间读数值、调滑块，毛玻璃会把底下的文字透出来，长时间看比实色底累。
-  // 想要的话自己开，其它几块材质仍然默认开。
-  { key: 'panelGlass', label: '材质', default: false, group: '高级材质', note: '设置面板' },
+  // 1.2.6 v041：`searchBoxGlass`（搜索框）/ `searchPanelGlass`（搜索面板）/
+  // `homePanelGlass`（触发面板）/ `panelGlass`（设置面板）四块材质**整项删除**（用户要求）。
+  // 一起删掉的还有它们各自的参数文件（searchConfig / homePanelConfig / panelConfig）、
+  // 设置面板里的四组滑块，以及 topbar.css / selfTopbar.css / night.css / panel.css 里
+  // 挂在这四个根类上的全部规则。这四块都是浮层材质，默认本来就关着，删掉之后
+  // 观感与「关着」时一致；留下的三块（评论区图片背景 / 顶栏 / 轮盘背景）才是长期在用的。
+  // 删掉之后 `restoreDefaults` 走 DEFAULT_CONFIG，会自动把存储里的旧 key 清掉。
   // 功能轮盘的圆盘背景：默认开（24px / 86%，与之前写死的观感一致）。
   // 关掉就是一块实色圆盘 —— 在视频页那种深色画面上，实色反而更干净。
   { key: 'wheelGlass', label: '材质', default: true, group: '高级材质', note: '轮盘背景' },
@@ -67,12 +67,6 @@ export const FEATURES = [
   // 关掉就退回原生顶栏 + 我们原来那套改造（topbarOptimize.ts），两套不共存。
   { key: 'customTopbar', label: '顶栏优化', default: true, group: '界面优化',
     hint: '自绘精简版顶栏，提供更多个性化选项' },
-  // 视频页半顶栏（1.1.6 v011，v012 起默认开）：整条顶栏只画在右栏推荐流上方，左边视频那一块
-  // 完全没有顶栏 —— 播放器因此能顶到窗口最上面（留 10px 空隙），左侧播放区跟着大一点。
-  // 实现分两半：顶栏自身的收缩在 selfTopbar.css §8，左栏上移 / 尺寸重算在 videoBeta.ts
-  // （所以它依赖「播放页优化」，那边关掉时这一项什么都不做）。
-  // under：挂在「顶栏优化」那张卡里，顶栏关掉时整行变灰（与「投稿按钮移除」同一套）。
-  { key: 'videoHalfTopbar', label: '播放页半顶栏', default: true, group: '界面优化', under: 'customTopbar' },
   // 投稿按钮（右侧那颗 90×34 的粉色胶囊）默认收掉：投稿是低频动作，它在最右边一直
   // 占着 100px（90 + 10 左边距）。收掉之后右侧那排图标靠 .tb-right 的 margin-left:auto
   // 自动右移补位，不会留下缺口。挂在「顶栏优化」那张卡里（under），顶栏关掉时整行变灰。
@@ -83,12 +77,13 @@ export const FEATURES = [
   // 换成与首页同一套 auto-fill，留白也从写死的 96px 换成响应式窄栏；
   // 带「卡片大小」滑块（searchCardConfig.ts），默认值与首页那张卡一致（350px）。
   { key: 'searchOptimize', label: '搜索页优化', default: true, group: '界面优化' },
-  // 空间页优化（1.2.5 v033）：个人空间（space.bilibili.com）的「侧边分类」与「播放全部」
-  // 换成设置面板同一套 Google 观感（胶囊 + #D3E3FD / #1A73E8 + 涟漪，样式 spaceOptimize.css）。
-  // **v032 的导航 tab / 排序按钮改造已全部回退**（B 站自己的布局太紧，改颜色不划算）。
+  // 空间页优化（1.2.5 v033）：个人空间（space.bilibili.com）的「侧边分类」「排序胶囊」与
+  // 「播放全部」换成设置面板同一套 Google 观感（胶囊 + --gm3-* + 涟漪，样式 spaceOptimize.css）。
+  // **v032 的导航 tab 改造当时回退过，v052 已重做（方案 C）**：这回不碰 B 站的排版，
+  // 底线换成自己算的滑动指示条（spaceNav.ts），所以那处限制不再成立。
   // 只在 space.bilibili.com 生效，关掉之后一个字节都不改。
   { key: 'spaceOptimize', label: '空间页优化', default: true, group: '界面优化',
-    hint: '个人空间的侧边分类与「播放全部」换成统一的 Google 风格控件' },
+    hint: '个人空间的顶部导航栏、侧边分类与「播放全部」换成统一的 Google 风格控件' },
   { key: 'searchPanelOpt', label: '搜索面板优化', default: true, group: '界面优化' },
   // 播放页优化（1.1.4 从「实验室 → 播放页beta」转正并改名）：把播放页从「居中 + 大留白」改成满宽
   // （播放器吃掉右栏之外的全部宽度），标题 / 播放数据 / UP 主 / 操作栏按经典版顺序
@@ -204,6 +199,11 @@ export const FEATURES = [
   // 见 labFeatures.ts），我们只补顶栏 / 搜索框 / 搜索面板 / 顶栏浮层这些「B 站没管」的地方。
   // 仍然是默认关闭 —— 它改的是整站配色，不想默认替用户做这个决定。
   { key: 'nightMode', label: '夜间模式', default: false, group: '个性设置' },
+  // 1.2.6 v046：「Material 3 主题」开关与「主题种子色」选色卡**下线**（用户要求）——
+  // 这一版只做一套统一的 Google 蓝，不给用户切色。底层的 `--gm3-*` 令牌架构保留
+  // （designTokens.css 定义、m3HostTheme.css 消费），将来要换肤只改顶层变量即可。
+  // 开关删了之后 `get('m3Theme')` 恒为 undefined，m3ThemeEngine 改成常开、种子色固定，
+  // 所以这里不再有 m3Theme 这一项。
   // 「面板卡片级联」1.2.3 v018 移入「动效增强」（见上面那一项）。
   // ===== 实验室 =====
   // 实验性功能：后续版本可能转为默认开启，也可能长期留在这里，还可能直接删掉 ——
@@ -215,6 +215,15 @@ export const FEATURES = [
   // 老用户如果开着过，guard.js 会把 B 站的编码偏好还原回去（见该文件 §6 的收尾）。
   // 1.2.3 v018：「播放节点优选」移入「功能增强」并默认开启（连同它的节点测速卡），
   // 这一页只剩「浮动键胶囊化」一项。
+  // 1.3.0 v014：「播放页半顶栏」挪进本段（用户要求）—— 分组顺序取 FEATURES 里第一次出现的
+  // group，原来它夹在「界面优化」里，导致「实验室」排在「个性设置」前面；现在整个实验室
+  // 组都在个性设置之后，左侧导航顺序才对。
+  // 视频页半顶栏（1.1.6 v011，v012 起默认开）：整条顶栏只画在右栏推荐流上方，左边视频那一块
+  // 完全没有顶栏 —— 播放器因此能顶到窗口最上面（留 10px 空隙），左侧播放区跟着大一点。
+  // 实现分两半：顶栏自身的收缩在 selfTopbar.css §8，左栏上移 / 尺寸重算在 videoBeta.ts
+  // （所以它依赖「播放页优化」，那边关掉时这一项什么都不做）。
+  // 1.2.6 v071 曾下线，1.3.0 v013 重新开放。
+  { key: 'videoHalfTopbar', label: '播放页半顶栏', default: false, group: '实验室', hint: '顶栏仅在播放页右栏上方显示，左侧播放区上移（需同时开启顶栏优化与播放页优化）' },
   { key: 'fabCapsule', label: '浮动键胶囊化', default: false, group: '实验室' },
   // 动态悬浮打开（1.2.4 v005）：动态页点一条动态的内容，不再整页跳到详情，
   // 而是在当前页弹一个悬浮窗（iframe）打开动态详情；交互参考 bili_cat 的动态详情弹窗。
@@ -228,6 +237,9 @@ export const FEATURES = [
   { key: 'dynamicFloatVideo', label: '动态里的视频也悬浮打开', default: true, group: '实验室',
     under: 'dynamicFloatBeta',
     hint: '点动态里的视频卡时，在同一个悬浮窗里打开播放页（去掉右栏推荐）' },
+  // 1.2.6 v046：「旧版关注三连」删掉 —— 播放页的关注键与三连**本来就该是黑白那套**
+  // （用户单独设计的主题，不跟 M3 走），m3HostTheme.css 里改它们颜色的两段已移除，
+  // 所以这个「让它们退回原样」的开关再留着就是个空开关。
 
   // 1.1.6 v015：`fullscreenAnim`（全屏关闭动画）与 `dynamicOptimize`（动态页优化）整项删除 ——
   // 前者只在「按 F 退出全屏」那一刻补一段 180ms 的 FLIP，命中面太窄（浏览器自己那条全屏

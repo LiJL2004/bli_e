@@ -1,0 +1,789 @@
+/* ===== 消息中心页 UI（1.3.0 v002）=====
+   把 message.bilibili.com（`#/whisper` 私信页为主，整站共用同一套外壳）从 B 站那套
+   「薄荷绿插画背景 + 半透明白块」改成与动态页同一套 Material 3 中性画布 + 卡片。
+
+   只在 `html.bili-elite-msg-opt` 下生效，其它页面零命中（根类由 messageCenter.ts 挂）。
+   所有数值先落成 `--blie-msg-*` 变量，将来接主题配置只改变量，规则不用动。
+
+   ## v002 这一轮（Material 3 Expressive 观感）改了什么
+
+   1. 左侧分类去掉 6×6 小圆点（`.message-sidebar__item-icon.dot`），选中底色改由
+      slidingPill.ts 的 `.blie-slide-pill` 滑块画 —— 换分类时那块底色是**滑**过去的；
+   2. 未读角标从刺眼的品牌粉换成与 Google 蓝同一套的 Tonal 胶囊（真实类名是
+      `.message-sidebar__item-num` / `-dot`，不是 `__badge`）；
+   3. 会话项去掉 `inset 3px` 左竖条，换成 16px 全圆角 Tonal 胶囊 + 轻微抬升；
+   4. 会话删除 × 从左侧外部挪到右侧内部，做成「悬停才浮出的圆钮」，悬停按钮本身才变红；
+   5. 通知卡 / 预约卡 / 二级页面（回复我的、收到的赞、系统通知）统一卡片化。
+
+   ## 这一页的真实结构（1.3.0 实测，改动前请先对一遍）
+
+     body > header#message-pc-header         B 站顶栏（自绘顶栏接管，这里不碰）
+     body > #app
+              > .message-bgc                 position:fixed / z-index:-1 薄荷绿底色（rgb(214,235,234)）
+              > .message-bg                  同上，海浪插画（bg.avif）
+              > .message-layout              display:flex / 980 宽居中
+                  > aside.message-aside      140 宽，半透明白（rgba(255,255,255,.8)）
+                      > .message-sidebar     左侧分类：.message-sidebar__item（120×40）
+                  > main.message-main        840 宽，padding 10 0 0
+                      > .message-header      42 高白条（.message-box-shadow）
+                      > .message-content     padding 10 0 10 10
+                          > .message-content__inner   白块 + .message-box-shadow
+                              > ._IM_*        私信容器（Vue CSS Modules，类名带构建哈希）
+                                  > ._Sidebar_*       240 宽会话列表
+                                      > ._SidebarHeader_* > ._SidebarTitle_
+                                      > ._SidebarContent_* > ._InfiniteScroll_*.ps
+                                          > ._ChatList_* > ._SessionList_*
+                                              > ._SessionItem_*（data-id="contact_xxx"，78 高）
+                                  > ._Main_*          580 宽聊天窗
+                                      > ._ChatWindow_*（bg rgb(248,250,253)）
+                                          > ._ChatHeader_* > ._ContactName_
+                                          > ._ChatContent_* > ._InfiniteScroll_*.im-scroll
+                                              > ._MessageList_* > ._Msg_*（.  _MsgIsMe_ = 我发的）
+                                          > ._ChatFooter_* > ._MessageSendBox_*
+
+   二级路由（不是私信那一坨，类名是普通的全局类）：
+     #/reply   .reply-layout  > .reply-list  > .interaction-item
+     #/at      .at-layout     > ……           > .interaction-item
+     #/love    .love-list     > ……           > .interaction-item
+     #/system  .system-layout > .system-list > .system-item > .notify-item
+     #/config  「消息设置」：内容区当前是空的（`<main>` 里只有一个注释占位），没有可改的卡
+
+   ## 为什么选择器写成 `[class^="_Xxx_"]` 而不是 `._Xxx_hash_1`
+
+   私信那一坨是 Vue CSS Modules 生成的，类名形如 `_Sidebar_15xnr_10` —— 后面两段
+   分别是「文件哈希 + 规则序号」，B 站一次发版就全变。所以这里只按**类名前缀**匹配：
+
+     · `[class^="_Sidebar_"]`   不会误伤 `_SidebarHeader_`（`_Sidebar` 后面是 `H` 不是 `_`）；
+     · `[class^="_Msg_"]` 会误伤 `_Msg__Content_`（同一个前缀），所以一律加
+       `:not([class*="_Msg__"])` 把内层摘出去；
+     · 会话项一律走 `[data-id^="contact_"]` —— 这是 B 站给的稳定锚点，跟构建哈希无关。
+
+   改这里的任何一条之前，先在页面上 `document.querySelectorAll()` 数一遍命中数。 */
+
+html.bili-elite-msg-opt {
+  --blie-msg-gap: 12px;
+  /* Expressive 规格：外壳 20、内部胶囊 16（原来是 16 / 12，圆角偏紧） */
+  --blie-msg-radius: 20px;
+  --blie-msg-radius-inner: 16px;
+  /* 画布：与动态页同一个值（dynamicOptimize.css 的 --blie-dyn-bg），换主题时两边一起换 */
+  --blie-msg-bg: var(--gm3-surface);
+  --blie-msg-bg-rgb: 240, 244, 249;
+  --blie-msg-surface: var(--gm3-surface-lowest);
+  --blie-msg-surface-alt: var(--gm3-surface-low);
+  --blie-msg-surface-container: var(--gm3-surface-container);
+  --blie-msg-border: var(--gm3-outline-variant);
+  --blie-msg-text: var(--gm3-on-surface);
+  --blie-msg-text-sub: var(--gm3-on-surface-variant);
+  --blie-msg-muted: var(--gm3-on-surface-muted);
+  --blie-msg-accent: var(--gm3-primary);
+  --blie-msg-accent-soft: var(--gm3-secondary-container);
+  --blie-msg-shadow: 0 1px 2px rgba(60, 64, 67, 0.08), 0 1px 3px 1px rgba(60, 64, 67, 0.04);
+  --blie-msg-font: 'Roboto', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+
+  /* 未读角标：B 站原版是品牌粉 `--brand_pink` 实心胶囊，在白卡上非常跳；
+     换成与 Google 蓝同族的 Tonal 配色（浅蓝底 + 深蓝字），选中项再压深一档。 */
+  --blie-msg-badge-bg: #E1E8F5;
+  --blie-msg-badge-fg: #0B57D0;
+
+  /* 涟漪色：ripple.css 读 `--blie-ripple-color`，默认是 currentColor（会被字色带偏） */
+  --blie-msg-ripple: #0B57D0;
+
+  /* 会话删除钮悬停时的警示红（M3 Error 色） */
+  --blie-msg-danger: #D93025;
+}
+
+/* 夜间：对齐 Google Dark 表面色阶。`--gm3-*` 自己会翻，这里补不能翻的几项
+   （画布裸通道值给顶栏玻璃算 alpha 用；卡片投影在深色上要更淡；角标 / 涟漪 / 警示红
+   要换成深色底上够亮的同族色）。 */
+html.bili-elite-msg-opt.bili-elite-night {
+  --blie-msg-bg-rgb: 19, 19, 20;
+  --blie-msg-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --blie-msg-badge-bg: rgba(168, 199, 250, 0.18);
+  --blie-msg-badge-fg: #A8C7FA;
+  --blie-msg-ripple: #A8C7FA;
+  --blie-msg-danger: #F28B82;
+}
+
+/* 1. 画布底色 —— 本次改造的主诉求：换成与动态页同一块中性灰
+   **必须连 <html> / body 一起压**：`.message-bgc` 是 `position:fixed; z-index:-1` 的薄荷绿
+   整屏层，它画在 html 背景之上、#app 背景之下，所以只要 #app 有不透明底色就把它盖住了；
+   但 overscroll 那一段露出来的是 html / body，只改 #app 会在页面顶部留一条薄荷绿。 */
+html.bili-elite-msg-opt,
+html.bili-elite-msg-opt body,
+html.bili-elite-msg-opt #app {
+  background-color: var(--blie-msg-bg) !important;
+  background-image: none !important;
+}
+
+/* 两层固定背景（薄荷绿 + 海浪插画）一并摘掉底图。已经挂在 z-index:-1 上，
+   被 #app 的不透明底色盖住了；这里仍然清一遍 —— 万一 B 站把 #app 改成透明，也不会露出原版。 */
+html.bili-elite-msg-opt .message-bgc,
+html.bili-elite-msg-opt .message-bg {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html.bili-elite-msg-opt body {
+  font-family: var(--blie-msg-font);
+  color: var(--blie-msg-text);
+}
+
+/* 1.1 顶栏占位区（那 64px）跟着画布走。
+   自绘顶栏的占位底取 `--bili-tb-bg`（默认 #f8f9fa，比画布 #f0f4f9 浅一档），而
+   `syncPageBg()` 要等 mount 之后才把真值写进 `<html>` 的行内样式 —— 这段空档里
+   顶栏底边会是一条比画布浅的横带。这里首帧就给对，特异性 0,3,1 压过 selfTopbar.css 的
+   `html.bili-elite-tb-on`（0,1,1）。
+   **夜间不写**：night.css 那份继续生效。 */
+html.bili-elite-tb-on.bili-elite-msg-opt:not(.bili-elite-night) {
+  --bili-tb-bg: var(--blie-msg-bg);
+  --bili-tb-rgb: var(--blie-msg-bg-rgb);
+}
+
+/* 2. 外壳：左栏与主区各成一张卡，中间留 12px 缝
+   `.message-layout` 是 flex，主区原来靠 980-140 自然撑开 —— 加 gap 后必须让它自己 flex，
+   否则会被挤窄 12px 后右侧露白。min-width:0 是给里面的长标题 / 长文件名留的收缩空间。 */
+html.bili-elite-msg-opt .message-layout {
+  gap: var(--blie-msg-gap);
+}
+
+html.bili-elite-msg-opt .message-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 原来那层 50% 白是「整块主区蒙一层」的旧做法，现在卡片自己会画底，留着只会把
+     卡片之间的 10px 缝也蒙白 */
+  background-color: transparent !important;
+  /* 原来顶部 10px 是给白条留的缝，卡片化之后要贴到卡片顶上 */
+  padding-top: 0 !important;
+}
+
+html.bili-elite-msg-opt .message-aside {
+  background-color: var(--blie-msg-surface) !important;
+  border-radius: var(--blie-msg-radius);
+  box-shadow: var(--blie-msg-shadow);
+}
+
+/* 3. 左侧分类（消息中心 / 我的消息 / 回复我的 / @ 我的 / 收到的赞 / 系统通知 / 消息设置）
+   实测（1.3.0 v004）：`.message-sidebar` 140 宽，两个 ul（`.message-sidebar__interactions` /
+   `.message-sidebar__settings`）是 `width: 120px` + **`padding-left: 20px`**（content-box，
+   合计 140），而 item 自己又是 `width: 100px` + `padding-left: 20px` —— 于是整行落在
+   「左 20 / 右 0」，胶囊右侧贴着白卡边缘，看着不在卡片中间。
+   把两个 ul 的左右内边距改成各 10px 之后，item 正好 120 宽居中（左右各留 10px）。
+   改完 item 的文字起点从 40 收到 30，与标题的纸飞机图标左对齐，反而更整齐。
+
+   `.message-sidebar__item` 本身就是 `position: relative`（B 站写的），涟漪宿主直接用它；
+   加 `overflow: hidden` 只为把涟漪裁进圆角里（这一排里没有弹层，不会像动态页发布框那样被裁没）。
+
+   **item 自己的 padding-left 保持 20px 不动**：去掉小圆点之后看着像「多了 20px 缩进」，但
+   「消息设置」那一行的齿轮图标是绝对定位在 `left: 2px`、宽 14 —— 收到 16px 文字就会贴上去。 */
+html.bili-elite-msg-opt :is(.message-sidebar__interactions, .message-sidebar__settings) {
+  padding: 0 10px;
+}
+
+html.bili-elite-msg-opt .message-sidebar__item {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  color: var(--blie-msg-text-sub);
+  --blie-ripple-color: var(--blie-msg-ripple);
+  /* 涟漪压在文字**下面**（与设置面板 / 搜索页同一套）：默认 z-index 0 的涟漪会盖住
+     `.message-sidebar__item-name`（它是 static，没有任何层级），按下时整行文字被蓝色圆
+     扫一遍。宿主自己 `isolation: isolate` + 涟漪给 -1，就只盖住底色、不盖内容。 */
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease),
+    transform var(--bili-dur-fast) var(--bili-ease-spring);
+}
+
+/* 隐藏左侧那 6×6 的小圆点（B 站用它当「有没有未读」的提示，位置在 left: 2px）。
+   改成整行胶囊之后，这个偏左的小点既不居中也不对齐，去掉更干净。 */
+html.bili-elite-msg-opt .message-sidebar__item-icon.dot {
+  display: none !important;
+}
+
+html.bili-elite-msg-opt .message-sidebar__item:hover {
+  background-color: var(--gm3-state-hover);
+  color: var(--blie-msg-text);
+}
+
+html.bili-elite-msg-opt .message-sidebar__item:active {
+  transform: scale(0.97);
+}
+
+/* 选中态：浅蓝底 + 主色字，不描边（与设置面板左侧分类同一套观感）。
+   **顶部 5 项与「消息设置」共用同一条** —— 两者都是 `.message-sidebar__item.is-active`
+   （实测点「消息设置」时 B 站给的类名一模一样），不需要再按 `.message-sidebar__settings` 单独写。
+   v002 起底色交给滑块（slidingPill.ts）：滑块在（容器有 `.blie-slide-track`）时这里必须透明，
+   否则会把滑块盖住、看不到滑移；滑块没挂上时用静态底色兜底。 */
+html.bili-elite-msg-opt .message-sidebar__item.is-active {
+  background-color: var(--blie-msg-accent-soft);
+  color: var(--gm3-on-secondary-container);
+}
+
+html.bili-elite-msg-opt .blie-slide-track .message-sidebar__item.is-active {
+  background-color: transparent;
+}
+
+html.bili-elite-msg-opt.bili-elite-night .message-sidebar__item.is-active {
+  color: #D3E3FD;
+}
+
+html.bili-elite-msg-opt .message-sidebar__item.is-active .message-sidebar__item-name {
+  font-weight: 600;
+}
+
+/* 未读角标：真实类名是 `.message-sidebar__item-num`（28×16 品牌粉胶囊）与
+   `.message-sidebar__item-dot`（8px 品牌粉圆点），外层 `.message-sidebar__item-notify`
+   只是「数字 / 红点」的包裹容器。品牌粉在白色卡片上过于刺眼，统一换成 Tonal 蓝。 */
+html.bili-elite-msg-opt .message-sidebar__item-num {
+  background-color: var(--blie-msg-badge-bg) !important;
+  color: var(--blie-msg-badge-fg) !important;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+html.bili-elite-msg-opt .message-sidebar__item-dot {
+  background-color: var(--blie-msg-badge-fg) !important;
+}
+
+html.bili-elite-msg-opt .message-sidebar__item.is-active .message-sidebar__item-num {
+  background-color: rgba(11, 87, 208, 0.14) !important;
+  color: var(--blie-msg-accent) !important;
+}
+
+html.bili-elite-msg-opt .message-sidebar__title {
+  color: var(--blie-msg-muted);
+}
+
+html.bili-elite-msg-opt .message-sidebar__div {
+  background-color: var(--blie-msg-border);
+}
+
+/* 4. 私信页外壳：「我的消息」标题条 + 内容区合成一张卡
+   原来是两块各自带投影的白块、中间隔 10px；合成一张之后上圆角给标题条、下圆角给内容区，
+   中间那道缝靠 `.message-content` 的 padding-top 归零去掉。 */
+html.bili-elite-msg-opt .message-header {
+  background-color: var(--blie-msg-surface) !important;
+  border-radius: var(--blie-msg-radius) var(--blie-msg-radius) 0 0;
+  box-shadow: none !important;
+}
+
+html.bili-elite-msg-opt .message-header__title {
+  color: var(--blie-msg-text);
+  font-weight: 500;
+}
+
+html.bili-elite-msg-opt .message-content {
+  padding-top: 0 !important;
+}
+
+html.bili-elite-msg-opt .message-content__inner {
+  background-color: var(--blie-msg-surface) !important;
+  border-radius: 0 0 var(--blie-msg-radius) var(--blie-msg-radius);
+  box-shadow: none !important;
+}
+
+/* 私信容器自己还带一份白底 + 投影 + 4px 圆角（B 站套了两层），抹平交给外层那张卡 */
+html.bili-elite-msg-opt div[class^='_IM_'] {
+  background-color: transparent !important;
+  border-radius: 0 0 var(--blie-msg-radius) var(--blie-msg-radius);
+  box-shadow: none !important;
+}
+
+/* 5. 会话列表（左 240）与聊天窗（右 580）
+   两栏都用「低一档的表面色」跟白色外壳区分；分隔线换成 M3 的 divider 色。
+   **圆角只给外侧那两只角**：外壳底部是 16 圆角，子元素要跟着裁，否则卡片四角会露出白角。 */
+html.bili-elite-msg-opt div[class^='_Sidebar_'] {
+  background-color: var(--blie-msg-surface-alt) !important;
+  border-right-color: var(--blie-msg-border) !important;
+  border-bottom-left-radius: var(--blie-msg-radius);
+}
+
+html.bili-elite-msg-opt div[class^='_SidebarTitle_'] {
+  color: var(--blie-msg-muted);
+  letter-spacing: 0.04em;
+}
+
+/* 会话项（`.ps` 那层原本刷了白底，把外壳的圆角盖掉） */
+html.bili-elite-msg-opt div[class^='_InfiniteScroll_'] {
+  background-color: transparent !important;
+}
+
+html.bili-elite-msg-opt div[class^='_SessionItem__Name_'] {
+  color: var(--blie-msg-text);
+  font-weight: 500;
+}
+
+html.bili-elite-msg-opt div[class^='_SessionItem__Message_'] {
+  color: var(--blie-msg-muted);
+}
+
+/* 会话项：悬停一层状态色；选中项浅蓝 Tonal 胶囊 + 轻微抬升，**没有左竖条**。
+   B 站原版：`width: 100%` + `padding: 19px 12px 19px 24px`，item 是 relative。
+   这里加左右 6px 外边距做成「浮在列表上的胶囊」，所以必须同时把 `width` 改成 auto ——
+   `width: 100%` 是「父容器内容宽」，再加 12px 外边距会横向溢出（实测 scrollWidth 会多 12px）。
+   `overflow: hidden` 一举两得：裁住涟漪，也让右侧那颗删除钮不会探出圆角。 */
+html.bili-elite-msg-opt [data-id^='contact_'] {
+  position: relative;
+  overflow: hidden;
+  width: auto;
+  margin: 2px 6px;
+  border-radius: var(--blie-msg-radius-inner);
+  --blie-ripple-color: var(--blie-msg-ripple);
+  /* 涟漪压在内容下面（同左侧分类）：会话行里是头像 + 昵称 + 摘要，都是 static，
+     不隔离的话按下时整行被蓝色圆盖住。删除钮自带 z-index: 3，仍在最上面。 */
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease),
+    transform var(--bili-dur-base) var(--bili-ease-spring);
+}
+
+html.bili-elite-msg-opt [data-id^='contact_']:hover {
+  background-color: var(--gm3-state-hover);
+}
+
+/* 选中态：柔和 Tonal 底 + 轻盈投影 + 抬 1px（B 站原版是 inset 3px 左竖条）。
+   竖条去掉的原因是它和「全圆角胶囊」的形态打架：圆角 16 的胶囊里嵌一条直角竖条，
+   在左上 / 左下两个圆角处会露出来。 */
+html.bili-elite-msg-opt [data-id^='contact_'][class*='IsActive'] {
+  background-color: var(--blie-msg-accent-soft) !important;
+  box-shadow: 0 2px 8px rgba(11, 87, 208, 0.1);
+  transform: translateY(-1px);
+}
+
+html.bili-elite-msg-opt [data-id^='contact_'][class*='IsActive'] div[class^='_SessionItem__Name_'] {
+  color: var(--gm3-on-secondary-container) !important;
+  font-weight: 600;
+}
+
+html.bili-elite-msg-opt.bili-elite-night [data-id^='contact_'][class*='IsActive'] div[class^='_SessionItem__Name_'] {
+  color: #D3E3FD !important;
+}
+
+/* 会话删除 ×：B 站原版是 `left: 0` + `translate(-100%)` 的**左侧外部**整列（24×78），
+   鼠标悬停整行才滑进来。这里改成右侧内部一颗 26px 的微浮圆钮：
+     · `left: auto` 必须写 —— B 站给了 `left: 0`，只写 right 会被 left 顶住；
+     · `transform` 必须覆盖 —— B 站的 translate(-100%) / translate(0) 是它滑入动画的起点，
+       留着会把按钮整体左移 24px 挪到行外；
+     · 先 `opacity: 0; pointer-events: none`，整行悬停才浮出（与原来的行为一致，只是位置变了）。 */
+html.bili-elite-msg-opt div[class^='_SessionItem__Remove_'] {
+  left: auto !important;
+  right: 10px !important;
+  top: 50% !important;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--blie-msg-surface) !important;
+  color: var(--blie-msg-muted) !important;
+  border: 1px solid var(--blie-msg-border);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(6px) scale(0.85);
+  transition:
+    opacity var(--bili-dur-fast) var(--bili-ease),
+    transform var(--bili-dur-base) var(--bili-ease-spring),
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease);
+  z-index: 3;
+}
+
+html.bili-elite-msg-opt [data-id^='contact_']:hover div[class^='_SessionItem__Remove_'] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-50%) translateX(0) scale(1);
+}
+
+/* 圆钮里的 × 要真正居中：B 站那颗图标是 `<i class="_Icon_ sic-BDC-xmark">`（iconfont），
+   默认 `display: inline-block` + 继承 24px 行高，行盒把 13.6 的字形按基线往下排 ——
+   实测在 26px 圆里整体偏下 3.4px（肉眼就是「× 不在圆心」）。
+   改成块级 + `line-height: 1`，垂直位置交回 flex 的 `align-items: center`。 */
+html.bili-elite-msg-opt div[class^='_SessionItem__Remove_'] i {
+  display: block;
+  line-height: 1;
+}
+
+/* 悬停按钮本身才变警示红（整行悬停只是浮出，不染红 —— 否则满屏红点很吵） */
+html.bili-elite-msg-opt div[class^='_SessionItem__Remove_']:hover {
+  background-color: var(--blie-msg-danger) !important;
+  color: #FFFFFF !important;
+  border-color: transparent;
+  transform: translateY(-50%) scale(1.08);
+}
+
+/* 6. 聊天窗 */
+html.bili-elite-msg-opt div[class^='_ChatWindow_'] {
+  background-color: var(--blie-msg-surface-alt) !important;
+  border-radius: 0 0 var(--blie-msg-radius) 0;
+}
+
+html.bili-elite-msg-opt div[class^='_ChatHeader_'] {
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--blie-msg-border);
+}
+
+html.bili-elite-msg-opt div[class^='_ContactName_'] {
+  color: var(--blie-msg-text);
+  font-weight: 500;
+}
+
+/* 「⋮」那颗更多键：24×24 太小，靠圆角 + 状态层补出可点感。
+   **不给它装涟漪、也不写 position / overflow**：那颗键会往外弹菜单，一旦成了
+   涟漪宿主（必须 relative + overflow:hidden）菜单就可能被裁没 —— 动态页发布框
+   1.2.6 v071 踩过同一个坑，宁可不铺。 */
+html.bili-elite-msg-opt :is(div[class^='_ContactSettings_'], div[class^='_MoreAction_']) {
+  border-radius: 50%;
+  transition: background-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-msg-opt :is(div[class^='_ContactSettings_'], div[class^='_MoreAction_']):hover {
+  background-color: var(--gm3-state-hover);
+}
+
+/* 6.1 消息列表与气泡
+   时间戳 / 系统提示压成弱化文字；气泡按「收到的」与「我发的」两种： */
+html.bili-elite-msg-opt div[class*='_Msg__Time_'] {
+  color: var(--blie-msg-muted);
+  letter-spacing: 0.02em;
+}
+
+html.bili-elite-msg-opt div[class^='_MsgTip_'] {
+  color: var(--blie-msg-muted);
+  text-align: center;
+}
+
+/* 收到的文字气泡：白底 + 1 级投影（低一档的表面色上，白才立得起来）。
+   圆角沿用 B 站「左上角收窄」的朝向，只是从 0 收到 4px，柔一点。
+
+   **`:not([class*='_MsgText__'])` 不能省**：气泡自身的类名是 `_MsgText_igf38_1`，
+   而它内部每一块都是 `_MsgText__Content_` / `_MsgText__Div_` / `_MsgText__Tip_` ——
+   同样以 `_MsgText_` 开头。不加 :not 就会把这三块各刷成一张「白底 + 圆角 + 投影」的小卡，
+   气泡里于是出现「框套框」的印记（自动回复那条 1px 分隔线 `__Div_` 被白底盖掉、
+   两侧浮出两道投影边，看起来像多了两条横线）。与 `_Msg_` / `_MsgNotify_` 是同一个坑。 */
+html.bili-elite-msg-opt div[class^='_MsgText_']:not([class*='_MsgText__']) {
+  background-color: var(--blie-msg-surface) !important;
+  color: var(--blie-msg-text) !important;
+  border-radius: 4px var(--blie-msg-radius) var(--blie-msg-radius) var(--blie-msg-radius);
+  box-shadow: var(--blie-msg-shadow);
+  transition: background-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+/* 我发的：主容器色 + 深色字（夜间自动翻成深蓝底浅蓝字）。
+   `_MsgIsMe_` 挂在消息最外层 `._Msg_*` 上，气泡在它下面好几层。
+   末尾的 `:not([class*='_MsgText__'])` 与上一条同理：只认气泡本体，别把里面的
+   正文 / 分隔线 / 「此条消息为自动回复」也染成主色。 */
+html.bili-elite-msg-opt [class*='_MsgIsMe_'] div[class^='_MsgText_']:not([class*='_MsgText__']) {
+  background-color: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border-radius: var(--blie-msg-radius) 4px var(--blie-msg-radius) var(--blie-msg-radius);
+  box-shadow: none;
+}
+
+/* 6.2 通知卡 / 预约卡（直播提醒、有奖预约…）：B 站原版是 `--bg1` 白卡 + 16 圆角，
+   没有描边，直接压在低一档的表面色上会糊成一片；补一圈 outline-variant 描边 + 1 级投影，
+   悬停再抬 2px —— 与二级页面那批卡片同一套「浮起来」的语言。
+
+   **`:not([class*='_MsgAppointment__'])` 不能省**：卡片自身的类名是
+   `_MsgAppointment_rnkon_1`，而里面每一个子元素都是 `_MsgAppointment__Header_…` /
+   `_MsgAppointment__Body_…` —— 它们同样以 `_MsgAppointment_` 开头，前缀选择器会全部命中，
+   于是整张卡的每一层都长出一圈描边 + 20 圆角，看起来像「卡里套了一堆小框」。
+   v001 只改了底色和圆角，症状不明显；v002 加了描边之后立刻暴露。
+   与文件头部 `[class^="_Msg_"]` 那条是同一个坑。 */
+html.bili-elite-msg-opt :is(div[class^='_MsgNotify_']:not([class*='_MsgNotify__']), div[class^='_MsgAppointment_']:not([class*='_MsgAppointment__'])) {
+  background-color: var(--blie-msg-surface) !important;
+  border-radius: var(--blie-msg-radius);
+  box-shadow: var(--blie-msg-shadow);
+  border: 1px solid var(--blie-msg-border);
+  transition:
+    transform var(--bili-dur-base) var(--bili-ease-spring),
+    box-shadow var(--bili-dur-base) var(--bili-ease);
+}
+
+html.bili-elite-msg-opt :is(div[class^='_MsgNotify_']:not([class*='_MsgNotify__']), div[class^='_MsgAppointment_']:not([class*='_MsgAppointment__'])):hover {
+  transform: translateY(-2px);
+}
+
+/* 7. 输入区
+   编辑框外面那层 `.msb-textarea` 刷成 M3 的「填充式输入框」：容器色 + 16 圆角。
+   高度不动（`.msb-textarea` 是 60px 高，加 padding 会把里面 `.brt-editor` 的可视区
+   从 60 压到 43，多行输入时能看到的行数就少了）；改成只给编辑器 8px 上内边距，
+   文字不再贴着边框，可写区域仍有 52px。 */
+html.bili-elite-msg-opt div[class^='_MessageSendBox_']:not([class*='__']) {
+  border-top: 1px solid var(--blie-msg-border);
+}
+
+html.bili-elite-msg-opt .msb-textarea {
+  background-color: var(--blie-msg-surface-container);
+  border-radius: var(--blie-msg-radius-inner);
+  /* **必须写 width: auto**：B 站给的是 `width: 100%`（border-box，等于整条 568），
+     再叠 16px 左右外边距就是 600 —— 输入框会从聊天窗右侧溢出去 16px。
+     改成 auto 才是「容器宽 - 外边距」，盒子自己会缩。 */
+  width: auto;
+  margin: 0 16px;
+  transition: background-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-msg-opt .msb-textarea:focus-within {
+  background-color: var(--gm3-surface-container-high);
+}
+
+/* 占位符是绝对定位的独立节点（不跟编辑器内边距走），单独补同样的 8px 才对得上 */
+html.bili-elite-msg-opt .brt-placeholder {
+  padding-top: 8px;
+  color: var(--blie-msg-muted);
+}
+
+html.bili-elite-msg-opt .brt-editor {
+  padding: 8px 12px 0;
+  color: var(--blie-msg-text);
+}
+
+/* 工具栏那两颗图标键（图片 / 表情）：圆底状态层 + 悬停微放大。
+   **不装涟漪**：表情包 / 图片面板大概率挂在这两颗键内部（与动态页发布框同一套组件），
+   涟漪宿主必须 `overflow: hidden`，会把面板裁没。悬停 / 按下用 scale 补足手感。 */
+html.bili-elite-msg-opt div[class^='_MessageSendBox__ToolBtn_'] {
+  border-radius: 50%;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring);
+}
+
+html.bili-elite-msg-opt div[class^='_MessageSendBox__ToolBtn_']:hover {
+  background-color: var(--gm3-state-hover);
+  scale: 1.06;
+}
+
+html.bili-elite-msg-opt div[class^='_MessageSendBox__ToolBtn_']:active {
+  scale: 0.94;
+}
+
+/* 字数指示「0 / 500」 */
+html.bili-elite-msg-opt div[class^='_MessageSendBox__Indicator_'] {
+  color: var(--blie-msg-muted);
+}
+
+/* 发送键：主色实心胶囊（原版是白底 90×32、4px 圆角）。
+   禁用态（`_IsDisabled_`，输入框空时）退回容器色 + 弱化字，别用半透明主色 —— 深色底上会糊。 */
+html.bili-elite-msg-opt div[class^='_MessageSendBox__SendBtn_'] {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: var(--blie-msg-accent) !important;
+  color: var(--gm3-on-primary) !important;
+  font-weight: 500;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring);
+}
+
+html.bili-elite-msg-opt div[class^='_MessageSendBox__SendBtn_']:hover {
+  background-color: var(--gm3-primary-hover) !important;
+}
+
+html.bili-elite-msg-opt div[class^='_MessageSendBox__SendBtn_']:active {
+  scale: 0.96;
+}
+
+html.bili-elite-msg-opt div[class^='_MessageSendBox__SendBtn_'][class*='IsDisabled'] {
+  background-color: var(--blie-msg-surface-container) !important;
+  color: var(--blie-msg-muted) !important;
+}
+
+/* 8. 滚动条：会话列表走 perfect-scrollbar（`.ps__thumb-y`），聊天区走原生滚动条，
+   两边都收成 6px 圆头，颜色取 divider 那一档。 */
+html.bili-elite-msg-opt .ps__thumb-y,
+html.bili-elite-msg-opt .ps__thumb-x {
+  background-color: var(--gm3-outline-variant) !important;
+  border-radius: 999px;
+}
+
+html.bili-elite-msg-opt .im-scroll::-webkit-scrollbar,
+html.bili-elite-msg-opt div[class^='_SidebarContent_'] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html.bili-elite-msg-opt .im-scroll::-webkit-scrollbar-thumb,
+html.bili-elite-msg-opt div[class^='_SidebarContent_'] ::-webkit-scrollbar-thumb {
+  background-color: var(--gm3-outline-variant);
+  border-radius: 999px;
+}
+
+html.bili-elite-msg-opt .im-scroll::-webkit-scrollbar-track,
+html.bili-elite-msg-opt div[class^='_SidebarContent_'] ::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* 8.6 二级页的滚动容器：让滚动条落在白卡里
+   这四页的滚动发生在 `.message-content__wrapper.m-infinite-scroll` 上。它比里面的
+   `.message-content__inner` 宽出一条滚动条（inner 宽 = clientWidth，滚动条占
+   offsetWidth - clientWidth），所以滚动条落在白卡**外面**的页面底色上 ——
+   看上去就是「白卡右边缺一条、滚动条漂在灰底上」。
+
+   修法：白底和右下圆角改由 wrapper 自己画（滚动条底下也是白的），滚动条收成 6px、
+   轨道透明、滑块取 divider 色（与 §8 那两条同款）。卡片右边距归零（§8.5），
+   卡片右边缘正好停在滚动条左缘。
+
+   **用 `.m-infinite-scroll` 双类名限定**：私信页那个 wrapper 只有 `message-content__wrapper`
+   一个类、且自己不滚动，加白底会让它右侧多出一条 10px 白边。 */
+html.bili-elite-msg-opt .message-content__wrapper.m-infinite-scroll {
+  background-color: var(--blie-msg-surface);
+  border-radius: 0 0 var(--blie-msg-radius) var(--blie-msg-radius);
+}
+
+html.bili-elite-msg-opt .message-content__wrapper.m-infinite-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html.bili-elite-msg-opt .message-content__wrapper.m-infinite-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--gm3-outline-variant);
+  border-radius: 999px;
+}
+
+html.bili-elite-msg-opt .message-content__wrapper.m-infinite-scroll::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* 标题条跟着白卡一起向右补到滚动条外沿：B 站给它写死 `width: 808px` + `margin: 0 10px`，
+   白卡变宽之后标题条会比下面短一截。只在二级页改（`:has` 判 wrapper），
+   私信页的标题条仍与 `._IM_` 对齐。
+   注意标题条不是 `.message-main` 的直接子元素 —— 二级页外面还套了一层 `.reply` /
+   `.at` / `.love` / `.system`，所以这里用后代选择器，不能写 `>`。 */
+html.bili-elite-msg-opt .message-main:has(.m-infinite-scroll) .message-header {
+  width: auto;
+  margin-right: 0;
+}
+
+/* 8.7 二级页列表的上下留白：给卡片的悬停上浮留出缓冲
+   卡片悬停是 `translateY(-2px)` + 1 级投影，而这几页的滚动容器是 `overflow-y: auto`
+   —— 裁切边界就是容器（其实是白卡）的上下沿。列表顶到最上面时，第一张卡上浮 2px、
+   阴影再往外 3px，全部被切掉，看起来「卡片上边界被削平」。
+
+   给白卡补上下各 8px 的内边距：滚动到顶时这 8px 是实打实的空白，上浮 + 阴影都落在里面；
+   滚到中间时卡片的裁切发生在视口边缘，那是滚动的正常表现，不影响观感。
+   **左右不能加**（宽度会被收窄），而且这 8px 必须挂在白卡上、跟着内容一起滚 ——
+   挂滚动容器的 padding 上等于固定偏移，内容照样能滚到裁切边缘。 */
+html.bili-elite-msg-opt .message-main:has(.m-infinite-scroll) .message-content__inner {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+
+/* 8.5 二级页面卡片化（回复我的 / @ 我的 / 收到的赞 / 系统通知）
+   这几页的条目是**普通全局类**（不是私信那套哈希类），实测：
+     #/reply  .reply-layout > .reply-list  > .interaction-item（flex，76 + 732）
+     #/at     .at-layout    > ……           > .interaction-item
+     #/love   .love-list    > ……           > .interaction-item
+     #/system .system-layout > .system-list > .system-item > .notify-item（本身已是白卡）
+   原来是「透明底、无描边」的一行行文字，靠 1px 分隔线断开；这里统一成 M3 描边卡：
+   白底 + 16 圆角 + outline-variant 描边 + 1 级投影，悬停抬 2px。
+
+   **`.interaction-item` 必须自己补 padding**（原版 padding 是 0、靠内层自己撑），
+   而 `.notify-item` 已经有 24/16 的内边距，再叠一层会把内容挤窄 —— 两者分开写。
+   左侧 8px 外边距是给「卡片浮在白色外壳上」留的呼吸位，同时把 `width` 收成 auto
+   （列表项是 808 定宽，加了外边距就会顶出去）。
+
+   **左右都是 8px**（v006）：v005 试过把右边距归零「让卡片贴住滚动条」，结果滚动条
+   紧挨着卡片边缘、没有呼吸位，比原来更挤。滚动条现在落在白底上（见 §8.6），
+   留 8px 反而正好 —— 卡片与滚动条之间是一条白色留白，而不是页面灰底。 */
+html.bili-elite-msg-opt .interaction-item {
+  box-sizing: border-box;
+  width: auto;
+  margin: 0 8px 8px;
+  padding: 12px 14px;
+  background-color: var(--blie-msg-surface) !important;
+  border: 1px solid var(--blie-msg-border);
+  border-radius: var(--blie-msg-radius-inner);
+  box-shadow: var(--blie-msg-shadow);
+  /* 裁进圆角：右侧那列 `.interaction-item__cover`（视频封面 / 摘要）是绝对定位贴 right:0
+     的方块，没有圆角 —— 卡片加了圆角之后它会把右上角顶成直角，看起来像「卡片上凸出一块」。
+     `overflow: hidden` 一并兜住将来任何伸出去的子元素。 */
+  overflow: hidden;
+  transition:
+    transform var(--bili-dur-base) var(--bili-ease-spring),
+    box-shadow var(--bili-dur-base) var(--bili-ease);
+}
+
+html.bili-elite-msg-opt .notify-item {
+  box-sizing: border-box;
+  width: auto;
+  margin: 0 8px 8px;
+  background-color: var(--blie-msg-surface) !important;
+  border: 1px solid var(--blie-msg-border);
+  border-radius: var(--blie-msg-radius-inner);
+  box-shadow: var(--blie-msg-shadow) !important;
+  transition:
+    transform var(--bili-dur-base) var(--bili-ease-spring),
+    box-shadow var(--bili-dur-base) var(--bili-ease);
+}
+
+/* 条目内部那条分隔线必须去掉：原版列表是「一行行文字靠 1px 横线断开」，
+   横线画在 `.interaction-item__right` 的 border-bottom 上（`#/reply` `#/at` `#/love` 同一套）。
+   卡片化之后卡片自己已经有描边 + 圆角，这条线就成了「内容下面多出来的一根横线」。 */
+html.bili-elite-msg-opt .interaction-item__right {
+  border-bottom: none !important;
+}
+
+html.bili-elite-msg-opt :is(.interaction-item, .notify-item):hover {
+  transform: translateY(-2px);
+}
+
+/* 9. 动效
+   只给三类「值得看一眼」的地方加动画，消息本身**不做逐条入场** —— 列表是整段渲染的，
+   每条都挂动画等于切会话时几十条一起动，滚动补历史时还会重播。
+
+   1) 整页外壳淡入一次：`.message-layout` 是常驻节点，切 hash 路由也不会重建；
+   2) 切会话：`._ChatWindowIsActive_` 是「这一格被选中」的标记，换人时它会重新加上 → 重播；
+   3) 最新两条消息淡入：`:nth-last-child(-n+2)` 只盯末尾，补历史是在头部 prepend，
+      末尾不动 → 不会在滚动时重播。 */
+@keyframes blie-msg-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+html.bili-elite-msg-opt .message-layout {
+  animation: blie-msg-rise var(--bili-dur-slow) var(--bili-ease-out) both;
+}
+
+html.bili-elite-msg-opt div[class*='_ChatWindowIsActive_'] {
+  animation: blie-msg-rise var(--bili-dur-base) var(--bili-ease-out) both;
+}
+
+html.bili-elite-msg-opt div[class^='_Msg_']:not([class*='_Msg__']):nth-last-child(-n + 2) {
+  animation: blie-msg-rise var(--bili-dur-base) var(--bili-ease-out) both;
+}
+
+/* 10. 无障碍降级：位移 / 缩放 / 入场全部关掉，只留颜色过渡（颜色变化不会引起眩晕） */
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-msg-opt .message-layout,
+  html.bili-elite-msg-opt div[class*='_ChatWindowIsActive_'],
+  html.bili-elite-msg-opt div[class^='_Msg_']:not([class*='_Msg__']):nth-last-child(-n + 2) {
+    animation: none;
+  }
+
+  html.bili-elite-msg-opt div[class^='_MessageSendBox__ToolBtn_']:hover,
+  html.bili-elite-msg-opt div[class^='_MessageSendBox__ToolBtn_']:active,
+  html.bili-elite-msg-opt div[class^='_MessageSendBox__SendBtn_']:active,
+  html.bili-elite-msg-opt .message-sidebar__item:active,
+  html.bili-elite-msg-opt [data-id^='contact_'][class*='IsActive'],
+  html.bili-elite-msg-opt :is(div[class^='_MsgNotify_']:not([class*='_MsgNotify__']), div[class^='_MsgAppointment_']:not([class*='_MsgAppointment__'])):hover,
+  html.bili-elite-msg-opt :is(.interaction-item, .notify-item):hover {
+    scale: 1;
+    transform: none;
+  }
+}

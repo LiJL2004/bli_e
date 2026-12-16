@@ -1,0 +1,1634 @@
+/* ===== 播放页 UI 精修（videoUi.css） =====
+   基于 Google Material 3 视觉语言（designTokens.css）对左栏信息区与右栏推荐区精修。
+   挂载：html.bili-elite-vb-ui（由 videoUi.ts 挂，只在 /video/ 与 /list/ 上）。
+
+   1.2.6 v028 合并时改掉了原稿的三处（都会在真机上看得见，注释里标了「v028 修正」）：
+     1. 操作栏胶囊的 padding 会把按钮撑宽 24px → 整条操作栏从 516 长到 660，把 UP 卡挤掉 144px；
+     2. 简介正文的 max-width: 72ch 把正文压成 616px 一列，卡片右侧空一大片、可见行数变少；
+     3. 右栏卡的 padding + 负外边距让卡片比右栏宽 12px、和上方合集卡对不齐。
+   另外撤掉了三个颜色变量的覆盖（简介卡悬停的暖白是用户明确要求过的，不能改回冷灰）。 */
+
+/* ===== 0. 颜色变量 =====
+   **不要在这里覆盖 --bili-vb-link / --bili-vb-skel / --bili-vb-desc-hover**（v028 撤掉）：
+     · --bili-vb-link（#065fd4）是照参考稿定的，不是随手写的；
+     · --bili-vb-desc-hover（#fff7f0 暖白）用户明确要求过（原来就是冷灰 #eceef1，被否掉过一次）；
+     · --bili-vb-skel 只在首帧骨架用几百毫秒，改它看不出差别。
+   要统一强调色，用 var(--bili-vb-link) 引用它，而不是换掉它。 */
+
+/* ===== Z1. 标题 =====
+   收紧 22/34 偏松的行高比至 1.35，消除单行标题下方多余空白；
+   与播放器拉开至 14px 呼吸间距，字号保留 B 站响应式 22px/20px。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .video-info-title {
+  margin-top: 14px;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) h1.video-title {
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--g-on-surface, #202124);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) h1.video-title {
+  color: var(--g-dark-on-surface, #e8eaed);
+}
+
+/* ===== Z2. 元信息行（播放数据 + 话题） =====
+   统一使用 M3 次级文字色与等宽数字，话题链接增加 M3 状态层悬停反馈；
+   不写死 #v_desc 的 padding-top，高度仍由 --bili-vb-desc-top 动态控制。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .video-info-meta .video-info-detail-list .item {
+  margin-right: 16px;
+  color: var(--g-on-surface-variant, #5f6368);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 「N 人正在看」是挂在 .video-info-meta::after 上的（videoBeta.css §7.1），不是子元素 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .video-info-meta::after {
+  color: var(--g-on-surface-variant, #5f6368);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 话题：内联 a 的横向 padding 只会加宽标签本身（不影响行高），一行放不下时靠 flex 折行 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .bili-elite-vb-topics a {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 500;
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease),
+    color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .bili-elite-vb-topics a:hover {
+  background-color: var(--gm3-primary-state-hover, rgba(26, 115, 232, 0.08));
+  text-decoration: none;
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .video-info-meta .video-info-detail-list .item,
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .video-info-meta::after {
+  color: var(--g-dark-on-surface-variant, #9aa0a6);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .bili-elite-vb-topics a:hover {
+  background-color: var(--g-dark-primary-state-hover, rgba(138, 180, 248, 0.08));
+}
+
+/* ===== Z3. UP 卡 =====
+   头像增加 1px 轮廓环；关注按钮改为 M3 胶囊（未关注填充主色、已关注色调灰）；
+   多人合作卡片补齐圆角与悬停状态层。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-avatar-wrap .bili-avatar {
+  border-radius: 9999px;
+  box-shadow: 0 0 0 1px var(--g-outline, #dadce0);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-name:not(.vip) {
+  color: var(--g-on-surface, #202124);
+  transition: color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-name:not(.vip):hover {
+  color: var(--bili-vb-link, #065fd4);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-detail::after {
+  margin-top: 2px;
+  color: var(--g-on-surface-variant, #5f6368);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn {
+  height: 32px;
+  padding: 0 16px !important;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 32px;
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease),
+    color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+/* 关注键换成参考稿那套「订阅键」：未关注 = 黑底白字，已关注 = 浅灰底深字。
+   之前这里是品牌蓝（v028 定的），跟操作栏的黑白胶囊放一起像两套设计。
+   高度仍是 32 而不是参考稿的 36 —— UP 卡那一行的高度是量出来的（--bili-vb-up-h），
+   按钮长到 36 会把卡片撑高、把下面的排版顶下去。
+
+   **这几条用 `!important`**：B 站自己那条关注键背景在 `s1.hdslb.com` 的跨源样式表里
+   （值同样是 #1a73e8），层级比我们深，对等加 important 兜住，免得以后 B 站改权重又翻回去。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.b-gz:not(.following) {
+  background-color: var(--yt-active-bg) !important;
+  background-image: none !important;
+  color: var(--yt-active-fg) !important;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.b-gz:not(.following):hover {
+  background-color: var(--yt-active-hover) !important;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.following {
+  background-color: var(--yt-pill-bg) !important;
+  background-image: none !important;
+  color: var(--yt-text) !important;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.following:hover {
+  background-color: var(--yt-pill-hover) !important;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn:not(.b-gz) {
+  height: 32px !important;
+  border-radius: 9999px;
+}
+
+/* 多人合作卡：**只加圆角与悬停，不加 padding**（v028 修正）。
+   `.membersinfo-upcard` 被外面 82×84 的 wrap 框死，加 4/6 的内边距会让卡片变成 94×92
+   —— 横向顶出 wrap、纵向把 UP 那一行撑高（--bili-vb-up-h 是量出来的，撑高后卡片位置会跟着错）。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed).bili-elite-vb-multi .up-panel-container .membersinfo-upcard {
+  border-radius: var(--bili-radius-sm, 8px);
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed).bili-elite-vb-multi .up-panel-container .membersinfo-upcard:hover {
+  background-color: var(--g-state-hover, rgba(32, 33, 36, 0.08));
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-avatar-wrap .bili-avatar {
+  box-shadow: 0 0 0 1px rgba(232, 234, 237, 0.14);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-name:not(.vip) {
+  color: var(--g-dark-on-surface, #e8eaed);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-name:not(.vip):hover {
+  color: var(--bili-vb-link, #6ba7ff);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-detail::after {
+  color: var(--g-dark-on-surface-variant, #9aa0a6);
+}
+
+/* 夜间关注键**不再单独配色**（1.2.6 v034 清理）：这里原来还有三条
+   `.follow-btn.b-gz` / `.following` / `.following:hover` 的夜间规则，用的是 `background` 简写、
+   且没写 `!important` —— 被上面日间那条 `background-color: var(--yt-active-bg) !important`
+   整条压掉，从上线起就没生效过（日间的 `--yt-*` 变量本身在 `html.bili-elite-night` 那组里
+   重新定义过，夜间走的就是白底黑字那套）。留着只会让下一个人以为夜间是另一套配色。 */
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed).bili-elite-vb-multi .up-panel-container .membersinfo-upcard:hover {
+  background-color: var(--g-dark-state-hover, rgba(232, 234, 237, 0.08));
+}
+
+/* ===== Z4. 操作栏（YouTube 风格胶囊） =====
+   第 3 轮（v031）把 M3 色调胶囊换成 YouTube 那套：更小的图标、更薄的底色、
+   按下缩一档、激活态直接反色（黑底白字）。
+
+   **图标为什么要缩到 20**：B 站四颗原生都是 28×28（早期点赞那颗 36），塞进 36 高的胶囊里
+   又大又实，跟 YouTube 的轻量线条完全不是一个体量。缩到 20 之后胶囊从 92 收到 ~78，
+   整条操作栏窄 60 多 px —— 右栏卡也跟着松了。
+   **底色为什么不用 --g-surface-2**：页面底是 #f1f2f3，实色灰胶囊（#f1f3f4）几乎和背景同色，
+   静息看不出形，全靠 hover 才认得出来。改成 5% 黑：静息就比页面暗一档，hover 10%，按下 16%。
+   **为什么不用 gap 撑间距**：B 站自己的 `.toolbar-left-item-wrap` 已经有 `margin-right: 8px`，
+   再给容器加 gap 会变成 16。
+
+   下面这套 `--yt-*` / `--m3-*` token 是整份文件通用的（Z8 / Z9 也读它），
+   只挂在 `html.bili-elite-vb-ui` 上，跟 B 站自己的变量不打架。 */
+html.bili-elite-vb-ui {
+  --yt-pill-bg: rgba(0, 0, 0, 0.05);
+  --yt-pill-hover: rgba(0, 0, 0, 0.1);
+  --yt-pill-active: rgba(0, 0, 0, 0.16);
+  --yt-text: #0f0f0f;
+  --yt-text-sub: #606060;
+  --yt-outline: rgba(0, 0, 0, 0.1);
+  --yt-active-bg: #0f0f0f;
+  --yt-active-fg: #ffffff;
+  --yt-active-hover: #272727;
+  --yt-scrim: rgba(0, 0, 0, 0.45);
+  --yt-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --yt-badge-bg: rgba(0, 0, 0, 0.06);
+  --yt-row-hover: rgba(0, 0, 0, 0.045);
+  --yt-row-checked: rgba(11, 87, 208, 0.07);
+  --yt-accent: #0b57d0;
+  --m3-dialog-bg: #eef2f9;
+  --m3-list-bg: #ffffff;
+  --m3-primary: #0b57d0;
+  --m3-primary-hover: #0842a0;
+  --m3-on-primary: #ffffff;
+  --m3-outline-var: rgba(116, 119, 117, 0.22);
+  --lg-merged-bg: rgba(240, 245, 253, 0.88);
+  --lg-merged-border: rgba(255, 255, 255, 0.92);
+}
+
+html.bili-elite-night.bili-elite-vb-ui {
+  --yt-pill-bg: rgba(255, 255, 255, 0.1);
+  --yt-pill-hover: rgba(255, 255, 255, 0.2);
+  --yt-pill-active: rgba(255, 255, 255, 0.28);
+  --yt-text: #f1f1f1;
+  --yt-text-sub: #aaaaaa;
+  --yt-outline: rgba(255, 255, 255, 0.12);
+  --yt-active-bg: #f1f1f1;
+  --yt-active-fg: #0f0f0f;
+  --yt-active-hover: #d9d9d9;
+  --yt-scrim: rgba(0, 0, 0, 0.68);
+  --yt-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --yt-badge-bg: rgba(255, 255, 255, 0.1);
+  --yt-row-hover: rgba(255, 255, 255, 0.06);
+  --yt-row-checked: rgba(62, 166, 255, 0.11);
+  --yt-accent: #3ea6ff;
+  --m3-dialog-bg: #26282b;
+  --m3-list-bg: #1c1d20;
+  --m3-primary: #a8c7fa;
+  --m3-primary-hover: #8ab4f8;
+  --m3-on-primary: #062e6f;
+  --m3-outline-var: rgba(142, 145, 143, 0.24);
+  --lg-merged-bg: rgba(255, 255, 255, 0.13);
+  --lg-merged-border: rgba(255, 255, 255, 0.26);
+}
+
+/* 胶囊本体。`position / overflow / isolation` 三件套是涟漪和长按层要的，
+   `--blie-ripple-z: -1` 让波纹落在底色之上、图标之下。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: rgba(0, 0, 0, 0.12);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  background-color: var(--yt-pill-bg);
+  color: var(--yt-text);
+  transition:
+    background-color var(--bili-dur-fast, 160ms) cubic-bezier(0.2, 0, 0, 1),
+    color var(--bili-dur-fast, 160ms) cubic-bezier(0.2, 0, 0, 1),
+    transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item {
+  --blie-ripple-color: rgba(255, 255, 255, 0.22);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item:hover {
+  background-color: var(--yt-pill-hover);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item:active {
+  background-color: var(--yt-pill-active);
+  transform: scale(0.95);
+}
+
+/* 图标 / 数字。数字保留省略号兜底：`10万+` 这种长计数在窄胶囊里不能换行 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-item-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 线条图标：参考稿里「未激活 = 线条、激活 = 实心」是它最显眼的一条，
+   但 B 站四颗图标都是**单条 filled path**，既没有描边版本可换，也不方便插自定义 SVG
+   （Vue 重渲染会把注入的节点冲掉）。这里直接把同一条 path 的 `fill` 关掉、改成描边 ——
+   描的是它自己的轮廓，视觉上就是那种轻线条，且**一个 DOM 节点都不动**。
+   只给「有激活态」的点赞 / 收藏做：投币那颗的 ¥ 内轮廓在 20px 下会糊成一团，
+   分享在 YouTube 本来就是实心。`vector-effect` 保证换 viewBox 时线宽不跟着变。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.video-like, .video-fav) .video-toolbar-item-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.video-like.on, .video-fav.on, .video-fav.toolbar-on) .video-toolbar-item-icon path {
+  fill: currentColor;
+  stroke: none;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-item-text {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+/* 「⋮」：36 的圆，和胶囊同高。B 站那个容器原来宽 84，收成 auto 之后才不会顶出一段空档 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right {
+  width: auto;
+  min-width: 36px;
+  flex: none;
+  margin-left: 12px;
+  align-items: center;
+}
+
+/* 分享键的数字会「歪」：`#share-btn-outer` 是 28 高的 flex 行，里面那个
+   `.video-share-info` 却自带 `height: 28px; line-height: 14px` —— 块级盒里行盒贴顶，
+   数字整体比图标高 7px。让它铺满父行高度、内部再居中，数字就和图标对齐了。
+   （写 `height: auto` 会让它塌成 0 高、文字被裁掉，别这么干。） */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) #share-btn-outer .video-share-info {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  line-height: 1;
+}
+
+/* 记笔记那颗：当前浏览器不支持时 B 站 只把**内容** `display:none` 掉，外层仍占 36×36 ——
+   给了底色就变成一个空灰圈（用户截图里分享和「⋮」中间那个）。
+   只在内容确实被藏起来时把整颗收掉；支持记笔记的浏览器上它照常出现。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-note:has(.video-note-inner[style*='display: none']) {
+  display: none;
+}
+
+/* 操作栏右侧的圆胶囊（举报 / 记笔记 / 分享 / 「⋮」）。
+
+   `:not(.dropdown-item)`（1.2.6 v069）：`.video-toolbar-right-item` 这个类 B 站还给了
+   「⋮」浮层里的整行条目用（用手机看 / 稍后再看），它们是文字行，套成 36 的圆会竖排折字，
+   排除掉。
+
+   另外两颗（举报 / 记笔记）B 站原生是**图标 + 文字**的横排按钮（78×28），宽度是「⋮」的两倍多；
+   操作栏这一格只有 613px（左组 463 + 右组 138），塞不下 463 + 230 —— 试过让它们按原生宽度排，
+   整条操作栏会往左顶出格子、压到 UP 卡上（1400 视口下左组从 520 跑到 427，UP 卡右边是 480）。
+   所以这两颗保留 36 的圆，只把文字收掉（见下面 3.4.1），做成和「⋮」同款的纯图标键：
+   不折字、不挤位、点得动。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item:not(.dropdown-item) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: rgba(0, 0, 0, 0.12);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: var(--yt-pill-bg);
+  color: var(--yt-text);
+  transition:
+    background-color var(--bili-dur-fast, 160ms) ease,
+    transform 140ms ease;
+}
+
+/* 3.4.1 举报 / 记笔记：只留图标（1.2.6 v069）
+ *
+ * 这两颗在 B 站原生是「图标 + 文字」的横排按钮。操作栏这一格放不下两倍宽度（见上面那条），
+ * 而 36px 的圆里塞文字又只会把「稿件举报」四个字竖着折成四行 —— 用户看到的
+ * 「两个独立的小圆键、竖排文字、点不动」就是它。
+ *
+ * 收掉文字之后：和「⋮」同款纯图标键，行宽不变（操作栏仍是 613），点击区域是完整的 36 圆。
+ * 图标本身还是 B 站那只（⚠ / 笔记），`title` / `labeltooltip` 的悬浮提示照旧。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.toolbar-right-complaint, .toolbar-right-note) .video-toolbar-item-text {
+  display: none;
+}
+
+/* 3.4.1.1 纯图标键里的图标要真居中：B 站给右侧「图标 + 文字」的图标留了 `margin-right: 6px`，
+   文字被收掉之后这 6px 还在 —— flex 居中的是「图标 + 6px 空白」这个整体，图标被推左 3px
+   （用户截图里举报 / 记笔记的图标歪了就是这个）。右边这一排都是纯图标圆键，不需要这截间距。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item:not(.dropdown-item) .video-toolbar-item-icon {
+  margin: 0;
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item:not(.dropdown-item) {
+  --blie-ripple-color: rgba(255, 255, 255, 0.22);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item:not(.dropdown-item):hover {
+  background-color: var(--yt-pill-hover);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item:not(.dropdown-item):active {
+  background-color: var(--yt-pill-active);
+  transform: scale(0.94);
+}
+
+/* 3.4.2 bilibili TOY（「UP主新玩法」）入口
+   B 站新加的那颗是蓝色胶囊（链环图标 + 「UP主新玩法」文字 + 右上角 bilibili TOY 角标），
+   外面同样挂 `.video-toolbar-right-item`，会被 3.4 的 36 圆规则套成圆：
+   内层胶囊比圆宽、角标又绝对定位在圆外，`overflow: hidden` 一裁 —— 就剩半个蓝圆 + 顶部一条
+   被切掉的角标（用户截图里那颗「奇怪的蓝圆」）。
+   这里按我们这套 YouTube 风格重做成和举报 / 记笔记同款的 36 圆：
+     · 底色走 M3 primary（浅色 #0b57d0 白图标 / 夜间 #a8c7fa 深蓝图标），保留它「重点入口」的蓝色身份；
+     · 只留链环图标（放大到 20，和左边点赞 / 投币 / 收藏同体量），文字和角标收掉；
+     · 把内层胶囊的蓝底图、边框、圆角、内边距、按下位移全还原掉，只当图标容器用。
+   菜单里的条目（`.is-menu-entry`，图标 + 文字横排）不受影响。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item.video-custom-interactive-layer-entry:not(.dropdown-item):not(.is-menu-entry) {
+  --blie-ripple-color: rgba(255, 255, 255, 0.24);
+  background-color: var(--m3-primary, #0b57d0);
+  color: var(--m3-on-primary, #ffffff);
+  filter: none;
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item.video-custom-interactive-layer-entry:not(.dropdown-item):not(.is-menu-entry) {
+  --blie-ripple-color: rgba(0, 0, 0, 0.14);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item.video-custom-interactive-layer-entry:not(.dropdown-item):not(.is-menu-entry):hover {
+  background-color: var(--m3-primary-hover, #0842a0);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item.video-custom-interactive-layer-entry:not(.dropdown-item):not(.is-menu-entry):active {
+  background-color: var(--m3-primary-hover, #0842a0);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry .video-custom-interactive-layer-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+  transform: none;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry:active .video-custom-interactive-layer-card {
+  transform: none;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry .video-custom-interactive-layer-text,
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry .video-custom-interactive-layer-toy-badge,
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry .video-custom-interactive-layer-badge {
+  display: none;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry .video-custom-interactive-layer-link-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+/* 图标原稿是写死的白色填充，换成 currentColor 才能跟上面那颗圆的 color（浅色白 / 夜间深蓝）走 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-custom-interactive-layer-entry .video-custom-interactive-layer-link-icon path {
+  fill: currentColor;
+}
+
+/* 激活态（已点赞 / 已投币 / 已收藏）：反色胶囊。
+   B 站原生是 `.video-like.on { color: #00aeec }`，我们这条带 `:is(#arc_toolbar_report…)`
+   （含 ID）压得住；图标是 `fill="currentColor"`，所以只要改 color 就能跟着变。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.video-like.on, .video-coin.on, .video-coin.toolbar-on, .video-fav.on, .video-fav.toolbar-on).video-toolbar-left-item {
+  background-color: var(--yt-active-bg);
+  color: var(--yt-active-fg);
+  --blie-ripple-color: rgba(255, 255, 255, 0.28);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.video-like.on, .video-coin.on, .video-coin.toolbar-on, .video-fav.on, .video-fav.toolbar-on).video-toolbar-left-item {
+  --blie-ripple-color: rgba(0, 0, 0, 0.18);
+}
+
+/* 悬停不能退回灰底：`:` 顺序上排在 .on 之后，同权重靠后者赢 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.video-like.on, .video-coin.on, .video-coin.toolbar-on, .video-fav.on, .video-fav.toolbar-on).video-toolbar-left-item:hover {
+  background-color: var(--yt-active-hover);
+}
+
+/* 反色之后图标 / 数字统一走胶囊的 color，别让 B 站某条 `[data-v-*]` 规则把其中一半留住 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) :is(.video-like.on, .video-coin.on, .video-coin.toolbar-on, .video-fav.on, .video-fav.toolbar-on).video-toolbar-left-item :is(.video-toolbar-item-icon, .video-toolbar-item-text) {
+  color: inherit;
+}
+
+/* ===== Z5. 简介卡 =====
+   浅色改用 M3 Surface-2 (#f1f3f4) 搭配实色 #dadce0 1px 描边，使卡片边界清晰而不显暗沉；
+   夜间保持 #292a2d 不动；不写死 padding-top，不改动正文字号/行高/宽度。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#v_desc, .video-desc-container) {
+  background: var(--g-surface-2, #f1f3f4);
+  border: 1px solid var(--g-outline, #dadce0);
+  border-radius: var(--bili-radius-lg, 16px);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#v_desc, .video-desc-container) .desc-info-text {
+  color: var(--g-on-surface, #202124);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#v_desc, .video-desc-container) > .toggle-btn {
+  border-radius: var(--bili-radius-sm, 8px);
+  color: var(--bili-vb-link, #065fd4);
+  font-weight: 500;
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#v_desc, .video-desc-container) {
+  background: var(--g-dark-surface-variant, #292a2d);
+  border-color: rgba(95, 99, 104, 0.35);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#v_desc, .video-desc-container) .desc-info-text {
+  color: var(--g-dark-on-surface, #e8eaed);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#v_desc, .video-desc-container) > .toggle-btn {
+  color: var(--bili-vb-link, #6ba7ff);
+}
+
+/* ===== Z6. 右栏 =====
+   统一卡片圆角至 12px / 封面至 8px（对齐 8/12/16 规范）；拉开标题行高至 20px 并弱化次级信息；
+   为合集播单增加独立卡片容器以区分层级；卡片信息区垂直分布改为标题贴顶、UP 名与播放量贴底。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) #danmukuBox {
+  border-radius: var(--bili-radius-md, 12px);
+}
+
+/* Z6.1 弹幕列表卡片：圆角对齐 12px + 1px 描边（对齐简介卡的 --g-outline）
+   真实结构（真机取到）：`#danmukuBox` 自己透明、`overflow: visible`，看起来像「卡片」的
+   其实是它里面的 `.danmaku-wrap` —— 灰底 + 圆角。标题条「弹幕列表」和底部
+   「查看历史弹幕」之所以是灰的，就是这层灰透出来的。
+
+   所以描边与圆角都加在 `.danmaku-wrap` 上：一条线正好包住上下两块灰条 + 中间的白色列表。
+   **别只给那两条灰条各自加边框** —— 它们之间还夹着白色列表，上下两条线一断，整块就成了
+   「两根断头横线」。
+
+   **圆角必须 12px**（1.3.0 v014）：B 站默认是 6px，和右栏其它卡片（12px）放在一起明显小一圈。
+   但只改 `.danmaku-wrap` 的半径还不够：它里面 `bui-collapse-header` 还是 B 站的 6px 圆角，
+   `.bui-collapse-body` 是白底直角，`.bpx-docker` 还有一层白底 —— 这几层会把 1px 描边在
+   45° 方向的弧盖掉（圆角处描边断一小截、露出白缺口，v064 修过一次）。所以同步把
+   header / body 的圆角收进到 `12px - 1px`（与父级内弧重合），docker 那层白底直接透明。
+
+   **不要再给 `.danmaku-wrap` 加 `overflow: hidden`**（v014 修）：标题条里那个 ⋮ 菜单
+   （`.bui-dropdown-items`）是绝对定位、向下弹出卡片外的，裁掉后只剩卡片底边一条白边，
+   用户看到的就是「点了弹窗不显示」。描边完整性现在靠上面那几层圆角配合，不靠裁切。
+   `.bui-collapse-body` 自身仍是 `overflow: hidden`，展开后的列表不会溢出卡片。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) #danmukuBox .danmaku-wrap {
+  box-sizing: border-box;
+  border: 1px solid var(--g-outline, #dadce0);
+  border-radius: var(--bili-radius-md, 12px);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) #danmukuBox .danmaku-wrap .bui-collapse-header {
+  border-radius: calc(var(--bili-radius-md, 12px) - 1px);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) #danmukuBox .danmaku-wrap .bui-collapse-body {
+  border-radius: 0 0 calc(var(--bili-radius-md, 12px) - 1px) calc(var(--bili-radius-md, 12px) - 1px);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) #danmukuBox .danmaku-wrap .bpx-docker {
+  background: transparent;
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) #danmukuBox .danmaku-wrap {
+  border-color: rgba(95, 99, 104, 0.35);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .video-pod {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: var(--bili-radius-lg, 16px);
+  background: var(--g-surface-variant, #f8f9fa);
+  border: 1px solid rgba(218, 220, 224, 0.8);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .next-play .rec-title .title-txt {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--g-on-surface, #202124);
+}
+
+/* 右栏卡：**悬停那套参数全部交回 topbar.css §12.0 / §12.3**（v036）。
+   那两条已经给 `.video-page-card-small` 定好了衬底色（BewlyCat 的
+   `rgb(131 131 145 / 30%)`）、外扩量（右栏 4px）和「background-color + box-shadow
+   两条一起、0.2s ease」的过渡 —— 和首页是同一个来源。
+
+   这里原来自己写了一套（160ms、`--g-state-hover` 的 8% 淡灰），特异性比 §12.3 高，
+   把它整条压掉了：于是首页悬停是「明显一层灰 + 一圈外扩」，右栏只有一点点底色、
+   没有外扩，看着像两个站。
+
+   现在 transition 照抄 §12.0（`background-color` + `box-shadow` 两条、0.2s ease，
+   两个属性同步插值），并把「默认态」显式写成透明 —— 退出悬停时才有东西可过渡。
+   **不能只是删掉 transition 指望 §12.0 接管**：那条只写了 `.video-page-card-small`，
+   播放列表页用的是 `.recommend-video-card`，删了它就变成硬切。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) {
+  border-radius: var(--bili-radius-md, 12px);
+  background-color: transparent;
+  box-shadow: 0 0 0 0 rgb(131 131 145 / 0%);
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* 悬停 / 按下：显式引用同一组变量（`--bili-card-fill` / `--bili-card-spread` 由
+   topbar.css §12.0 写在卡片元素上），这样夜间只改 night.css 里那两个变量就够。
+   **标题不再变蓝**：首页悬停只有衬底 + 封面放大，标题跟着变色会让两个页面的手感不一样。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card):hover {
+  background-color: var(--bili-card-fill, rgb(131 131 145 / 30%));
+  box-shadow: 0 0 0 var(--bili-card-spread, 4px) var(--bili-card-fill, rgb(131 131 145 / 30%));
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card):active {
+  background-color: var(--bili-card-fill-active, rgb(131 131 145 / 45%));
+  box-shadow: 0 0 0 var(--bili-card-spread, 4px) var(--bili-card-fill-active, rgb(131 131 145 / 45%));
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .pic-box {
+  border-radius: var(--bili-radius-sm, 8px);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+  /* 封面悬停放大 2% 时靠这层裁掉溢出，否则封面四角会顶出圆角 */
+  overflow: hidden;
+}
+
+/* 封面悬停放大：参数和首页完全一致（1.02 / 220ms / --bili-ease-out，见 homeUi.css 的
+   `.blie-motion-lift`）。用独立的 `scale` 而不是 `transform` —— `.pic-box` 里 B 站还会
+   塞一个悬停内联预览（`.v-recommend-inline-player`），它自己也写 transform。
+   只命中**直接子级**的封面 `<img>`：内联预览里的视频 / 图片不该跟着放大。 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .pic-box > img {
+  scale: 1;
+  transition: scale var(--bili-dur-base) var(--bili-ease-out);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card):hover .pic-box > img {
+  scale: 1.02;
+}
+
+/* 纵向弹性布局：标题贴顶，UP 名与播放量贴底，消除 125px 高卡片底部的 47px 空白 */
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 2px 2px;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info > a {
+  margin-bottom: auto;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--g-on-surface, #202124);
+  transition: color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+/* 标题悬停**不变蓝**（v036）：首页悬停只有衬底 + 封面放大，标题保持原色。
+   这条规则原来给右栏卡单独加了品牌蓝，两个页面并排看就是两套手感。 */
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info .upname {
+  margin-top: 6px;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info .upname,
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info .playinfo {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--g-on-surface-variant, #5f6368);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .rec-footer {
+  border-radius: 9999px;
+  font-weight: 500;
+  color: var(--g-on-surface-variant, #5f6368);
+  transition: background-color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .rec-footer:hover {
+  background-color: var(--g-state-hover, rgba(32, 33, 36, 0.08));
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .video-pod {
+  background: var(--g-dark-surface-variant, #292a2d);
+  border-color: rgba(95, 99, 104, 0.35);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .next-play .rec-title .title-txt,
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info > a {
+  color: var(--g-dark-on-surface, #e8eaed);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card):hover {
+  background-color: var(--g-dark-state-hover, rgba(232, 234, 237, 0.08));
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card):hover .info > a {
+  color: var(--bili-vb-link, #6ba7ff);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info .upname,
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info .playinfo,
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .rec-footer {
+  color: var(--g-dark-on-surface-variant, #9aa0a6);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .rec-footer:hover {
+  background-color: var(--g-dark-state-hover, rgba(232, 234, 237, 0.08));
+}
+
+/* ===== Z7. 播放器周边 =====
+   去掉全页唯一的外投影，改用极细轮廓线与无阴影 M3 扁平卡片体系保持一致；
+   绝不添加 transform / filter / contain，避免破坏右键菜单与弹幕包含块。
+   （那条 8px 阴影是 B 站自己写的，不是 videoBeta.css 的，所以移除不会牵连别的模块。） */
+html.bili-elite-vb-ui.bili-elite-vb-round:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .bpx-player-container {
+  box-shadow: none;
+  outline: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+html.bili-elite-night.bili-elite-vb-ui.bili-elite-vb-round:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .bpx-player-container {
+  outline-color: rgba(232, 234, 237, 0.08);
+}
+
+/* ===== Z8. 点击反馈（激活弹跳 / 爆发光环 / 关注扫光） =====
+   这一层只做「视觉反应」，不碰任何 B 站逻辑：
+   - 点赞 / 投币 / 收藏的**激活瞬间**由 videoUi.ts 的 MutationObserver 盯 `.on` 类，
+     变化时给按钮补一次 `.is-animating`（560ms 后自动摘掉），动画全在 CSS 里；
+   - 关注按钮的彩虹扫光同理，等 B 站把 `.not-follow` 摘掉（= 接口成功）才播，
+     所以「点关注失败」不会假装成功。
+
+   **长按三连那条没做**：实测 B 站 web 版没有「长按点赞 3 秒三连」这个交互
+   （合成 pointerdown / mousedown 按住 5 秒，点赞 / 投币 / 收藏的计数一个都没变，
+   也没有任何进度提示）。做成「进度条充满但什么都不发生」是骗人的，所以整段略过。 */
+
+/* 图标弹跳：点赞是「歪一下」，投币是「翻个面」，收藏是「转一圈」 */
+@keyframes yt-thumb-pop {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.32) rotate(-14deg) translateY(-1px); }
+  65% { transform: scale(0.92) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes yt-coin-pop {
+  0% { transform: scale(1) rotateY(0deg); }
+  40% { transform: scale(1.28) rotateY(180deg); }
+  75% { transform: scale(0.95) rotateY(360deg); }
+  100% { transform: scale(1) rotateY(360deg); }
+}
+
+@keyframes yt-star-pop {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.34) rotate(18deg); }
+  70% { transform: scale(0.92) rotate(-6deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* 一圈从图标中心炸开的光环；`left: 24px` = 胶囊左内边距 14 + 图标 20 的一半 */
+@keyframes yt-burst-ring {
+  0% { opacity: 0.75; transform: translate(-50%, -50%) scale(0.35); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.75); }
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-like.is-animating .video-toolbar-item-icon {
+  animation: yt-thumb-pop 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-coin.is-animating .video-toolbar-item-icon {
+  animation: yt-coin-pop 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-fav.is-animating .video-toolbar-item-icon {
+  animation: yt-star-pop 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item.is-animating::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--yt-accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: yt-burst-ring 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 关注按钮：点击瞬间一道彩色扫光从左边扫到右边，同时弹一下 */
+@keyframes yt-sub-rainbow {
+  0% { opacity: 1; background-position: 0% 50%; }
+  55% { opacity: 0.95; background-position: 100% 50%; }
+  100% { opacity: 0; background-position: 170% 50%; }
+}
+
+@keyframes yt-sub-bounce {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.09); }
+  58% { transform: scale(0.95); }
+  82% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+
+@keyframes yt-sub-particle {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.15); }
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: rgba(255, 255, 255, 0.25);
+  transition:
+    background-color 240ms cubic-bezier(0.2, 0, 0, 1),
+    color 240ms cubic-bezier(0.2, 0, 0, 1),
+    transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.bili-elite-night.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn {
+  --blie-ripple-color: rgba(0, 0, 0, 0.2);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn:active {
+  transform: scale(0.95);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(110deg, #ff0033 0%, #ff5500 20%, #ffd500 40%, #00e676 60%, #00b0ff 80%, #aa00ff 100%);
+  background-size: 240% 100%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.is-subscribing {
+  color: #ffffff !important;
+  /* 520 / 620 → 统一 580（v034）：扫光比弹跳晚 100ms 结束时，按钮已经静止、彩虹还在扫。
+     580 同时对上 `.blie-sub-spark` 的粒子（580ms），三样一起收尾。
+     **改这里要同步 videoUi.ts 的 600ms 摘类定时器**。 */
+  animation: yt-sub-bounce 580ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.is-subscribing::before {
+  animation: yt-sub-rainbow 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 关注成功时从按钮中心炸开的 10 颗粒子（节点由 videoUi.ts 挂在 body 上，
+   用完即删；`position: fixed` + 内联 left/top 定到按钮中心） */
+.blie-sub-spark {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2147483000;
+  animation: yt-sub-particle 580ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 宽屏 / 网页全屏 / 悬浮窗里胶囊不套上面那套（Z4 也 gated），但涟漪照装 ——
+   没有裁切、没有 `--blie-ripple-z`，255px 的圆会直接盖在按钮和旁边的页面上。
+   这些模式里干脆不画（节点照常生成，只是透明），点击反馈交回 B 站原生。 */
+html.bili-elite-vb-ui.bili-elite-vb-immersive .video-toolbar-left-item,
+html.bili-elite-vb-ui.bili-elite-vb-immersive .video-toolbar-right-item,
+html.bili-elite-vb-ui.bili-elite-vb-immersive .upinfo-btn-panel .follow-btn,
+html.bili-elite-vb-ui.bili-elite-vb-embed .video-toolbar-left-item,
+html.bili-elite-vb-ui.bili-elite-vb-embed .video-toolbar-right-item,
+html.bili-elite-vb-ui.bili-elite-vb-embed .upinfo-btn-panel .follow-btn {
+  --blie-ripple-color: transparent;
+}
+
+/* 沉浸式（宽屏 / 网页全屏 / 全屏）里的**纯颜色**过渡（v034）。
+   上面所有胶囊规则都被 `:not(.bili-elite-vb-immersive)` 关掉了，于是点「宽屏」的那一瞬间
+   按钮从「有底色 + 有过渡」硬切回 B 站原生皮肤，用户的动作没变、反馈却没了。
+   这里只补 `background-color` / `color` 两条：不产生位移、不参与布局，不会干扰 B 站自己的尺寸；
+   位移 / 缩放 / 弹跳仍然全部 gated。
+   **注意**：这条会覆盖 B 站按钮自己的 `transition`（我们后注入、特异性更高）。
+   所以只列这两条属性，别顺手加 `transform` / `opacity` —— 那会把 B 站自己的反馈也改掉。
+   悬浮窗（embed）不补：那里是另一套皮肤，过渡反而会错位。 */
+html.bili-elite-vb-ui.bili-elite-vb-immersive:not(.bili-elite-vb-embed) .video-toolbar-left-item,
+html.bili-elite-vb-ui.bili-elite-vb-immersive:not(.bili-elite-vb-embed) .video-toolbar-right-item,
+html.bili-elite-vb-ui.bili-elite-vb-immersive:not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn {
+  transition:
+    background-color var(--bili-dur-fast, 160ms) var(--bili-ease),
+    color var(--bili-dur-fast, 160ms) var(--bili-ease);
+}
+
+/* ===== Z9. 收藏夹 / 投币弹窗（M3 28dp 分层容器） =====
+   参考稿是「外层浅色壳 + 内层白色列表卡」的两层结构：壳 28 圆角、内卡 18 圆角，
+   行本身再圆 12。B 站原生是「白底 + 4 圆角 + 无阴影 + 无遮罩」，层次全靠边框，
+   所以这一节主要在补「分层」和「浮起来」。
+
+   两条硬约束没变：
+   - 遮罩只能挂伪元素，不能插节点；`.bili-dialog-m` 是所有模态框的公共外壳，
+     用 `:has()` 只圈这两个弹窗（否则举报、删除确认也会凭空多一层黑幕）；
+   - 底色一律写 `background-color`，**不写 `background` 简写** —— 投币卡片的角色插画
+     是 background-image 雪碧图，简写会把它重置成 none（v030 踩过）。 */
+
+html.bili-elite-vb-ui .bili-dialog-m:has(:is(.collection-m-exp, .coin-operated-m-exp))::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--yt-scrim);
+  backdrop-filter: blur(2px);
+  animation: yt-scrim-in 180ms ease forwards;
+}
+
+@keyframes yt-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 弹窗入场：从 0.95 放大 + 下移 6px 归位。挂 `.collection-m-exp` 而不是 `.bili-dialog-bomb`
+   —— 实测 bomb 是 0×0 的透明壳，对它做 transform 会从左上角缩放，位置会飞。 */
+@keyframes yt-dialog-in {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) {
+  background-color: var(--m3-dialog-bg);
+  color: var(--yt-text);
+  border: 1px solid var(--m3-outline-var);
+  border-radius: 28px;
+  box-shadow: var(--yt-shadow);
+  overflow: hidden;
+  animation: yt-dialog-in 220ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+/* ---------- 收藏夹：头部 ---------- */
+/* B 站原生 `.title` 是 `line-height: 50px` 的定高条 + 右侧 12×50 的竖条关闭键，
+   改成 flex 行 + 56 高之后，标题与关闭键各自垂直居中，关闭键热区从 12 宽扩到 36。 */
+html.bili-elite-vb-ui .collection-m-exp .title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: 56px;
+  padding: 0 12px 0 24px;
+  color: var(--yt-text);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  border-bottom: 0;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .title .close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--yt-text-sub);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .title .close:hover {
+  background-color: var(--yt-pill-hover);
+  color: var(--yt-text);
+}
+
+html.bili-elite-vb-ui .collection-m-exp .title .close:active {
+  transform: scale(0.92);
+}
+
+/* ---------- 收藏夹：列表 ---------- */
+/* 原生 `.content` 是 300 高的滚动容器，列表 + 「新建收藏夹」都塞在里面 ——
+   列表一长（行高 46）新建按钮就被推到视口外，用户永远够不着。
+   这里改成 flex 列：列表自己滚，新建按钮钉在卡片底部。 */
+html.bili-elite-vb-ui .collection-m-exp .content {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 0 16px 6px;
+  overflow: hidden;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: auto;
+  padding: 6px;
+  background-color: var(--m3-list-bg);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+/* 真正滚动的是 `ul` 而不是 `.group-list`：B 站把「新建收藏夹」也塞在 `.group-list`
+   里面（`content > group-list > [ul, .collection-mask, .add-group]`，docs 里写的
+   `content > add-group` 是错的）。让 ul 自己滚，新建按钮才能钉在卡片底部。 */
+html.bili-elite-vb-ui .collection-m-exp .group-list ul {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list ul::-webkit-scrollbar {
+  width: 6px;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list ul::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.35);
+  border-radius: 9999px;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list ul::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 原生 li 靠 `padding-bottom: 24px` 撑出 45 的行距；这里改成 label 自己撑高度，
+   li 的 padding 必须清 0，否则 hover 底色会盖出一大块空白。 */
+html.bili-elite-vb-ui .collection-m-exp .group-list li {
+  padding: 0;
+  border-radius: 12px;
+  transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list li:hover {
+  background-color: var(--yt-row-hover);
+}
+
+/* 选中行整行浅蓝：B 站不给 li 挂状态类，直接用 `:has()` 读隐藏 input 的状态 */
+html.bili-elite-vb-ui .collection-m-exp .group-list li:has(input:checked) {
+  background-color: var(--yt-row-checked);
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list li label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 6px 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .fav-info {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .fav-title {
+  overflow: hidden;
+  color: var(--yt-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .count {
+  flex-shrink: 0;
+  color: var(--yt-text-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* [私密] 徽章。它也是 `i`，必须排除掉，否则会被套上复选框的边框。
+   **选择器要把 `.group-list .fav-info` 写全**：B 站这几条在 `s1.hdslb.com` 的样式表里，
+   层级比 `.collection-m-exp i.personal` 深，少写一层就被它的 `border-radius: 0 / 透明底` 顶回去。 */
+html.bili-elite-vb-ui .collection-m-exp .group-list .fav-info i.personal {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  border: 0 !important;
+  border-radius: 6px;
+  background-color: var(--yt-badge-bg);
+  color: var(--yt-text-sub);
+  /* B 站 的文案自带方括号（`[私密]`），参考稿里没有 —— 把原文缩到 0 再用伪元素重写。
+     这个 i 只会是「私密」一种，不用担心换词。 */
+  font-size: 0;
+  font-style: normal;
+  line-height: 1;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .group-list .fav-info i.personal::after {
+  content: '私密';
+  font-size: 11px;
+}
+
+/* ---------- 复选框（两个弹窗共用） ---------- */
+/* 视觉节点是 `i`，原生外观是一张 base64 背景图；这里换成 CSS 方框 + 内联 SVG 对号。
+   对号本身由 videoUi.ts 注入（`<svg class="blie-check-svg">`），
+   描边动画靠 `stroke-dasharray/offset`，比换背景图顺滑。 */
+@keyframes m3-check-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.86); }
+  72% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label > i:not(.personal) {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 2px solid var(--yt-text-sub);
+  border-radius: 4px;
+  background-color: transparent;
+  background-image: none !important;
+  transition:
+    background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 悬停只对**没勾选**的方框生效（v035）。
+   以前这条无条件命中，而 B 站自己还有一条 `label:hover i` 的规则 —— 悬停在已选中的行上时，
+   方框底色 / 边框被重新算一遍，白色的对号压在白底上就成了一条「淡勾」。
+   现在勾上之后，底色、边框、对号一律钉死，悬停只影响整行底色。 */
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label:not(:has(input[type='checkbox']:checked)):hover > i:not(.personal) {
+  border-color: var(--yt-text);
+}
+
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label > i:not(.personal) svg.blie-check-svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label > i:not(.personal) svg.blie-check-svg path {
+  fill: none;
+  stroke: var(--m3-on-primary);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1) 40ms,
+    opacity 120ms ease;
+}
+
+/* 勾选态。**三条都要 `!important`**（v035）：B 站原版复选框的「选中」是
+   `i` 上的一张蓝色背景图 + 自己的底色，写在跨源样式表里、权重比我们高 ——
+   只写普通声明时表现是「边框变蓝了、底色没变」，白勾落在白底上就成了截图里那条淡勾。 */
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label input[type='checkbox']:checked + i:not(.personal) {
+  border-color: var(--m3-primary) !important;
+  background-color: var(--m3-primary) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+  animation: m3-check-pop 300ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 已勾选 + 悬停：再钉一遍。B 站的 `label:hover i` 会改边框 / 透明，
+   不锁死的话「勾变淡」会从另一条规则漏回来（用户明确要求悬停不影响方块）。 */
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label:has(input[type='checkbox']:checked):hover > i:not(.personal) {
+  border-color: var(--m3-primary) !important;
+  background-color: var(--m3-primary) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label input[type='checkbox']:checked + i:not(.personal) svg.blie-check-svg path {
+  /* 颜色也锁一遍：对号是白色（--m3-on-primary），只要底色被 B 站抢回去一点，
+     白勾就会「变淡」—— 这才是用户看到的那条淡勾 */
+  stroke: var(--m3-on-primary) !important;
+  opacity: 1 !important;
+  stroke-dashoffset: 0;
+}
+
+/* 兜底：万一注入 SVG 的钩子没跑起来（脚本报错 / 弹窗被别的东西重建），
+   至少画一个静态对号，别让选中态只剩一个空蓝方块。有 SVG 时这条自动失效。 */
+html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label input[type='checkbox']:checked + i:not(.personal):not(:has(svg))::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--m3-on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ---------- 收藏夹：新建收藏夹（Apple 液态玻璃双胶囊分裂 & 果冻融合） ---------- */
+/* 原生点击后 `.add-btn` 会被换成 `<form class="input-group">`（Vue v-if），
+   所以「分裂」动画挂在 form 里那两颗胶囊自己身上（`input` 左、`.submit` 右），
+   「融合回弹」挂在 `.add-group.is-collapsing .add-btn`（类由 videoUi.ts 的 watchAddGroup 补）。
+
+   v034 从「整条 form 一颗胶囊」改成「两颗独立胶囊」：form 退化成透明弹性容器（只留 gap），
+   输入框和「新建」各自带玻璃高光 —— 分裂时两颗从中间往两边弹开，比整条缩放更像液态玻璃。
+   **`transform-origin` 必须一左一右**：都写 center 的话两颗会从自己中心涨开，看着像在原地闪。 */
+@keyframes jelly-btn-merge-in {
+  0% { opacity: 1; transform: scaleX(1.012) scaleY(0.982); }
+  38% { opacity: 1; transform: scaleX(0.986) scaleY(1.026); }
+  72% { opacity: 1; transform: scaleX(1.007) scaleY(0.993); }
+  100% { opacity: 1; transform: scaleX(1) scaleY(1); }
+}
+
+@keyframes jelly-left-split {
+  0% { opacity: 0; transform: scaleX(0.82) scaleY(1.045); }
+  56% { opacity: 1; transform: scaleX(1.018) scaleY(0.98); }
+  82% { opacity: 1; transform: scaleX(0.994) scaleY(1.008); }
+  100% { opacity: 1; transform: scaleX(1) scaleY(1); }
+}
+
+@keyframes jelly-right-split {
+  0% { opacity: 0; transform: scaleX(0.76) scaleY(1.06); }
+  56% { opacity: 1; transform: scaleX(1.028) scaleY(0.975); }
+  82% { opacity: 1; transform: scaleX(0.992) scaleY(1.01); }
+  100% { opacity: 1; transform: scaleX(1) scaleY(1); }
+}
+
+/* 融合（v035，照 demo 移植）：两颗各自从**外侧**往中间挤压、变宽、淡出。
+   `transform-origin` 已经在上面那条 split 规则里定成 left / right，
+   所以这里只要 scaleX 变大，视觉上就是「向中间合并」——
+   别再单独写 `translateX`，那会和 origin 一起把位置算歪。
+
+   底色 / 边框的过渡**故意没写**：B 站这套 input 的 `background` 带 `!important`，
+   keyframes 里的普通声明压不动，写了也是白写。只做形状 + 透明度，效果一样干净。 */
+@keyframes jelly-left-fuse {
+  0% { opacity: 1; transform: scaleX(1) scaleY(1); }
+  18% { opacity: 1; transform: scaleX(1.035) scaleY(0.985); }
+  26% { opacity: 0.92; transform: scaleX(1.06) scaleY(0.98); border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  60% { opacity: 0; transform: scaleX(1.14) scaleY(0.985); }
+  100% { opacity: 0; transform: scaleX(1.18) scaleY(1); }
+}
+
+@keyframes jelly-right-fuse {
+  0% { opacity: 1; transform: scaleX(1) scaleY(1); }
+  18% { opacity: 1; transform: scaleX(1.16) scaleY(0.985); }
+  26% { opacity: 0.92; transform: scaleX(1.32) scaleY(0.98); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  60% { opacity: 0; transform: scaleX(1.72) scaleY(0.985); }
+  100% { opacity: 0; transform: scaleX(1.92) scaleY(1); }
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 52px;
+  padding: 10px 0 0;
+}
+
+/* 选择器要把 `.content .add-group` 写全 —— B 站 `.add-btn` 那条在跨源样式表里层级更深，
+   只写 `.collection-m-exp .add-btn` 会被它的 `height: 34 / border-radius: 4 / 透明底` 顶回去
+   （实测：box-shadow 和 backdrop-filter 生效，几何和底色全丢）。 */
+html.bili-elite-vb-ui .collection-m-exp .content .add-group .add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--lg-merged-border);
+  border-radius: 9999px;
+  background-color: var(--lg-merged-bg);
+  background-image: none !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.52),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+    0 6px 20px rgba(0, 0, 0, 0.18);
+  color: var(--yt-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  transition:
+    box-shadow 200ms ease,
+    filter 200ms ease;
+}
+
+/* 悬停提亮用 `filter` 而不是换底色：这颗按钮的底色是半透明玻璃（--lg-merged-bg），
+   直接改 background-color 会把那层高光内描边一起压平，玻璃感就没了。
+   **底色 / 边框 / 文字色必须显式钉回去**（v035）：B 站自己给 `.add-btn:hover` 写了一套
+   蓝色描边 + 蓝底，我们只加 `filter` 压不住它 —— 用户看到的就是「悬停冒出一圈蓝」。 */
+html.bili-elite-vb-ui .collection-m-exp .content .add-group .add-btn:hover {
+  background-color: var(--lg-merged-bg) !important;
+  background-image: none !important;
+  border-color: var(--lg-merged-border) !important;
+  color: var(--yt-text) !important;
+  filter: brightness(1.08);
+}
+
+/* 融合替身（v035）：form 已经被 Vue 删了，这段是收起的**那一瞬间**按原位置钉上去的克隆，
+   只为了把「两颗胶囊向中间挤压淡出」播完。见 videoUi.ts 的 playFuse。
+   定位用 absolute（相对 `.add-group`）：弹窗自己的 `yt-dialog-in` 终态留着 `transform`，
+   fixed 会被它当成包含块，坐标整体偏掉。 */
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group.blie-fuse-ghost {
+  position: absolute !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+  z-index: 2;
+  overflow: visible !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group.blie-fuse-ghost input {
+  animation: jelly-left-fuse 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group.blie-fuse-ghost .submit {
+  animation: jelly-right-fuse 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .content .add-group.is-collapsing .add-btn {
+  z-index: 1;
+  opacity: 0;
+  animation: jelly-btn-merge-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 140ms forwards;
+}
+
+/* 原生表单退化成透明弹性容器：只负责排两颗胶囊（gap 10）和给它们一个共同的高度基准。
+   **这一小段必须 `!important`**：B 站这套 `.input-group` 的样式在 `s1.hdslb.com`
+   的样式表里（跨源，`cssRules` 读不到，选择器权重也比我们高），不加就完全压不住 ——
+   实测只加普通声明时，`display/animation` 生效、`height/border-radius/背景` 全被顶回去。
+   `overflow` 要从 hidden 改成 visible：两颗胶囊各自带阴影和外发光，容器裁切会把它们切掉半圈。 */
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 42px !important;
+  padding: 0 16px !important;
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 245, 253, 0.84) 100%) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    0 6px 18px rgba(11, 87, 208, 0.08) !important;
+  color: var(--yt-text) !important;
+  font-size: 13px !important;
+  line-height: 1;
+  outline: none;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  transform-origin: left center;
+  animation: jelly-left-split 680ms cubic-bezier(0.16, 1, 0.3, 1) 40ms backwards;
+}
+
+/* 夜间：玻璃的「白」要换成「白雾」—— 直接沿用日间那层 95% 白会在深底上糊成一块死白 */
+html.bili-elite-night.bili-elite-vb-ui .collection-m-exp .add-group form.input-group input {
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.13) 100%) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.18) !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group input::placeholder {
+  color: var(--yt-text-sub) !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group .submit {
+  flex: none;
+  height: 42px !important;
+  margin-right: 0;
+  padding: 0 18px !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, rgba(11, 87, 208, 0.94) 0%, rgba(11, 87, 208, 0.84) 100%) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+    0 6px 18px rgba(11, 87, 208, 0.24) !important;
+  color: var(--m3-on-primary) !important;
+  font-size: 13px !important;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  transform-origin: right center;
+  animation: jelly-right-split 680ms cubic-bezier(0.16, 1, 0.3, 1) 40ms backwards;
+  transition:
+    background-color 160ms ease,
+    filter 160ms ease;
+}
+
+html.bili-elite-night.bili-elite-vb-ui .collection-m-exp .add-group form.input-group .submit {
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  background: linear-gradient(135deg, rgba(168, 199, 250, 0.96) 0%, rgba(138, 180, 248, 0.86) 100%) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.6),
+    0 6px 18px rgba(0, 0, 0, 0.28) !important;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group .submit:hover {
+  filter: brightness(1.08);
+}
+
+/* ---------- 收藏夹：确定按钮 ---------- */
+html.bili-elite-vb-ui .collection-m-exp .bottom {
+  border-top-color: var(--m3-outline-var);
+}
+
+html.bili-elite-vb-ui .collection-m-exp .bottom .submit-move {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-z: -1;
+  --blie-ripple-color: rgba(255, 255, 255, 0.32);
+
+  height: 42px;
+  border: 0;
+  border-radius: 21px;
+  background-color: var(--m3-primary);
+  color: var(--m3-on-primary);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 160ms ease;
+}
+
+html.bili-elite-vb-ui .collection-m-exp .bottom .submit-move:not(.disable):hover {
+  background-color: var(--m3-primary-hover);
+}
+
+html.bili-elite-vb-ui .collection-m-exp .bottom .submit-move.disable {
+  background-color: var(--yt-pill-bg);
+  color: var(--yt-text-sub);
+  opacity: 0.72;
+}
+
+/* ---------- 投币弹窗 ---------- */
+/* 只换壳和按钮，卡片里的雪碧图插画一行都不碰（`background-color` 而不是简写）。 */
+html.bili-elite-vb-ui .coin-operated-m-exp .coin-title {
+  color: var(--yt-text);
+  font-weight: 500;
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .coin-title span {
+  color: var(--m3-primary);
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .icon.close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transition:
+    background-color 160ms ease,
+    transform 120ms ease;
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .icon.close:hover {
+  background-color: var(--yt-pill-hover);
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .icon.close:active {
+  transform: scale(0.92);
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .mc-box {
+  border: 2px dashed var(--yt-outline);
+  border-radius: 14px;
+  background-color: var(--m3-list-bg);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .mc-box.on {
+  border: 2px solid var(--m3-primary);
+  background-color: var(--yt-row-checked);
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .mc-box .c-num {
+  color: var(--yt-text-sub);
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .mc-box.on .c-num {
+  color: var(--m3-primary);
+  font-weight: 500;
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .like-checkbox label,
+html.bili-elite-vb-ui .coin-operated-m-exp .coin-bottom .tips {
+  color: var(--yt-text-sub);
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .coin-bottom .bi-btn {
+  border: 0;
+  border-radius: 9999px;
+  background-color: var(--m3-primary);
+  color: var(--m3-on-primary);
+  font-weight: 600;
+  transition: background-color 160ms ease;
+}
+
+html.bili-elite-vb-ui .coin-operated-m-exp .coin-bottom .bi-btn:hover {
+  background-color: var(--m3-primary-hover);
+}
+
+/* ===== Z10. 减弱动态效果降级（prefers-reduced-motion: reduce） =====
+   v034 补齐。这份文件在此之前是**零降级**（13 条 animation / 20 条 transition 全都没管），
+   而项目别处都是全的：motion.css 末尾有一整块、ripple.ts 检测到就整个不装、
+   videoFullscreen.ts 里直接 return。播放页是唯一漏网的一处。
+
+   三条铁律：
+   1. **选择器必须和上面原规则逐字一致**。`@media` 不参与特异性计算，而这里的对手动辄是
+      `:is(#arc_toolbar_report, …)` 这种带 ID 的 id 级选择器 —— 写浅一级就静默失效，
+      表现是「勾了 reduce 动画照播」，比不写还难查。
+   2. **`none` 而不是 `0ms`**。这类用户对位移和缩放本身敏感（会晕），0ms 的位移依然是位移。
+   3. **JS 侧也要拦**（videoUi.ts 的 prefersReducedMotion 守卫）：CSS 只能不播动画，
+      但粒子节点是 JS 建的，得从源头不生成。 */
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .bili-elite-vb-topics a,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .up-name:not(.vip),
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed).bili-elite-vb-multi .up-panel-container .membersinfo-upcard,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-item-icon,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-right-item,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card),
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.video-page-card-small, .recommend-video-card) .info > a,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(.right-container-inner, .playlist-container--right) .rec-footer,
+  html.bili-elite-vb-ui.bili-elite-vb-immersive:not(.bili-elite-vb-embed) .video-toolbar-left-item,
+  html.bili-elite-vb-ui.bili-elite-vb-immersive:not(.bili-elite-vb-embed) .video-toolbar-right-item,
+  html.bili-elite-vb-ui.bili-elite-vb-immersive:not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn {
+    transition: none;
+    animation: none;
+  }
+
+  /* 按下缩放：`:active` 里那条 `transform: scale(.95)` 要单独收 */
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item:active,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn:active,
+  html.bili-elite-vb-ui .collection-m-exp .title .close:active,
+  html.bili-elite-vb-ui .coin-operated-m-exp .icon.close:active {
+    transform: none;
+  }
+
+  /* 激活弹跳 / 关注扫光：动画挂在图标和按钮上，得逐条点掉 */
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-like.is-animating .video-toolbar-item-icon,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-coin.is-animating .video-toolbar-item-icon,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-fav.is-animating .video-toolbar-item-icon,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.is-subscribing,
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) .up-panel-container .upinfo-btn-panel .follow-btn.is-subscribing::before {
+    animation: none;
+  }
+
+  /* 爆发光环是伪元素，`animation: none` 之后它会**留在原地**（终态是 opacity 0，但起始帧
+     opacity .75 会闪一下），所以整条 `content` 一起摘掉 */
+  html.bili-elite-vb-ui:not(.bili-elite-vb-immersive):not(.bili-elite-vb-embed) :is(#arc_toolbar_report, .video-toolbar-container) .video-toolbar-left-item.is-animating::after {
+    content: none;
+    animation: none;
+  }
+
+  /* 关注粒子：JS 侧已经不会生成，这里再兜一层（万一哪次守卫漏了） */
+  .blie-sub-spark {
+    display: none;
+    animation: none;
+  }
+
+  /* 弹窗：遮罩、本体、复选框对号、双胶囊分裂 / 果冻融合 */
+  html.bili-elite-vb-ui .bili-dialog-m:has(:is(.collection-m-exp, .coin-operated-m-exp))::before,
+  html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp),
+  html.bili-elite-vb-ui .collection-m-exp .title .close,
+  html.bili-elite-vb-ui .collection-m-exp .group-list li,
+  html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label > i:not(.personal),
+  html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label > i:not(.personal) svg.blie-check-svg path,
+  html.bili-elite-vb-ui :is(.collection-m-exp, .coin-operated-m-exp) label input[type='checkbox']:checked + i:not(.personal),
+  html.bili-elite-vb-ui .collection-m-exp .content .add-group .add-btn,
+  html.bili-elite-vb-ui .collection-m-exp .content .add-group.is-collapsing .add-btn,
+  html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group input,
+  html.bili-elite-vb-ui .collection-m-exp .add-group form.input-group .submit,
+  html.bili-elite-vb-ui .collection-m-exp .bottom .submit-move,
+  html.bili-elite-vb-ui .coin-operated-m-exp .icon.close,
+  html.bili-elite-vb-ui .coin-operated-m-exp .mc-box,
+  html.bili-elite-vb-ui .coin-operated-m-exp .coin-bottom .bi-btn {
+    animation: none;
+    transition: none;
+  }
+
+  /* 果冻融合的 `forwards` 会把 opacity 钉在 0（见上面 `.is-collapsing .add-btn`），
+     动画关掉之后必须显式还给 1，否则「新建收藏夹」按钮收起后整颗消失 */
+  html.bili-elite-vb-ui .collection-m-exp .content .add-group.is-collapsing .add-btn {
+    opacity: 1;
+  }
+
+  /* 融合替身：JS 侧已经不会生成，这里兜一层（万一哪次守卫漏了） */
+  html.bili-elite-vb-ui .blie-fuse-ghost {
+    display: none !important;
+  }
+}

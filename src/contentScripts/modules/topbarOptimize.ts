@@ -1,15 +1,9 @@
 import { get, isUserEdit, onConfigChange } from '../config'
 import { chromeGetURL } from '../storage'
-import { getHomePanelParams, onHomePanelParamsChange } from './homePanelConfig'
 import { HOME_PANEL_GZIP_B64 } from './homePanelData'
 import { getPreloadParams, onPreloadParamsChange } from './preloadConfig'
 import { installRipple } from './ripple'
-import {
-  getSearchBoxParams,
-  getSearchPanelParams,
-  onSearchBoxParamsChange,
-  onSearchPanelParamsChange,
-} from './searchConfig'
+import { attachSlidingPill } from './slidingPill'
 import { getTopbarParams, onTopbarParamsChange } from './topbarConfig'
 import homeOptimizeCss from './homeOptimize.css?inline'
 import searchOptimizeCss from './searchOptimize.css?inline'
@@ -70,13 +64,11 @@ import topbarCss from './topbar.css?inline'
  *   两者互不依赖。「卡片边界」三个开关 1.2.5 v014 已删（见 CARD_SCOPE_CLASSES）。
  *
  * 样式本体在 topbar.css（本文件只负责开关、注入与动态补节点）。
- * 另有三种可选材质（设置面板「高级材质」里的独立开关）：
- * - 「顶栏材质」：把顶栏换成带边缘阴影的 iOS 风格毛玻璃；
- * - 「搜索框材质」：把顶栏中央的搜索框换成毛玻璃；
- * - 「搜索面板材质」：把点击搜索框弹出的「搜索历史 / 热搜」面板换成毛玻璃。
- * 该面板的改版样式与「弹出 / 收回」动画属于「界面优化 → 搜索面板优化」，
+ * 另有可选材质「顶栏材质」（设置面板「高级材质」里的独立开关）：把顶栏换成带边缘阴影的
+ * iOS 风格毛玻璃。搜索框 / 搜索面板 / 触发面板 / 设置面板四块材质 1.2.6 v041 已整项删除。
+ * 搜索面板的改版样式与「弹出 / 收回」动画属于「界面优化 → 搜索面板优化」，
  * 由 searchPanelOpt.ts 负责（默认面板不再带任何动画）。
- * 各材质的模糊 / 遮罩强度均由设置面板滑块控制（CSS 变量写在根节点，所有页面统一取值）。
+ * 顶栏材质的模糊 / 遮罩强度由设置面板滑块控制（CSS 变量写在根节点，所有页面统一取值）。
  */
 
 const STYLE_ID = 'bili-elite-topbar-style'
@@ -95,15 +87,21 @@ const ROOT_HOME_ONLY = 'bili-elite-home-only'
 const ROOT_HOME_SCROLL = 'bili-elite-home-scroll'
 /** 「搜索页优化」：仅搜索结果页（search.bilibili.com）换窄栏 + auto-fill 栅格 */
 const ROOT_SEARCH_ONLY = 'bili-elite-search-only'
+/** 搜索页首帧抑制「更多筛选」折叠区的展开 → 收回动画（见 suppressCondFlash） */
+const ROOT_COND_BOOT = 'bili-elite-cond-boot'
+/**
+ * 「这一篇就是搜索页」—— 按 hostname 挂，**与任何开关无关**（1.2.6 v039）。
+ *
+ * 和 ROOT_SEARCH_ONLY 的区别就是 ROOT_HOME_SCROLL 与 ROOT_HOME_ONLY 的区别：
+ * ROOT_SEARCH_ONLY 是全站挂的（applySearchOnly 不判 host），所以它只能用来选「样式」，
+ * 不能用来选「页面」。搜索页的画布底色（topbar.css §1.0.1）必须跟着顶栏在 document_start
+ * 就生效，否则首帧顶栏底边和白色画布之间会露一条缝；写死在 ROOT_SEARCH_ONLY 上又会
+ * 溢出到动态页（body / #app 被刷成 #f8f9fa，顶栏下面多一条 8px 灰带）。
+ */
+const ROOT_SEARCH_PAGE = 'bili-elite-search-page'
 const ROOT_GLASS = 'bili-elite-glass'
 /** 「顶栏渐变」——顶栏玻璃从上实下透的竖向渐变（依附于顶栏材质，材质关掉时不生效） */
 const ROOT_TOPBAR_FADE = 'bili-elite-topbar-fade'
-/** 「搜索框材质」——顶栏中央搜索框的毛玻璃开关 */
-const ROOT_SEARCHBOX_GLASS = 'bili-elite-searchbox-glass'
-/** 「搜索面板材质」——点击搜索框弹出的「搜索历史 / 热搜」面板的毛玻璃开关 */
-const ROOT_SEARCHPANEL_GLASS = 'bili-elite-searchpanel-glass'
-/** 「触发面板材质」——顶栏悬停浮层（频道面板 / 右侧浮层）与卡片「⋮」菜单的毛玻璃开关 */
-const ROOT_HOMEPANEL_GLASS = 'bili-elite-homepanel-glass'
 /** 「首页预加载」——提前把首页推荐流屏幕下方的下一批内容取回来 */
 const ROOT_PRELOAD = 'bili-elite-preload'
 /** 「播放页右栏留白收起」/「顶部提示条收起」：只切 root class，纯 CSS 生效（无需 JS 观察器） */
@@ -327,7 +325,7 @@ const GHOST_INNER = '<div class="bili-video-card__skeleton"><div class="bili-vid
  * 真卡片哪怕图还没到也有标题文字，不会被误标。
  */
 function markBlankCells() {
-  const container = document.querySelector('.recommended-container_floor-aside .container')
+  const container = document.querySelector('.container.is-version8')
   if (!container)
     return
   for (const el of Array.from(container.children) as HTMLElement[]) {
@@ -365,7 +363,7 @@ function makeGhostCell(): HTMLElement {
  * 这样既不会跟原生骨架抢位置，也不会在「整批已经加载完」的页面上凭空补出一排假骨架。
  */
 function syncGhostFill() {
-  const container = document.querySelector<HTMLElement>('.recommended-container_floor-aside .container')
+  const container = document.querySelector<HTMLElement>('.container.is-version8')
   const shell = container?.querySelector<HTMLElement>(`:scope > .${GHOST_CLASS}`) ?? null
   if (!container) {
     shell?.remove()
@@ -415,7 +413,7 @@ function syncGhostFill() {
 }
 
 function syncSkeletonFill() {
-  const container = document.querySelector<HTMLElement>('.recommended-container_floor-aside .container')
+  const container = document.querySelector<HTMLElement>('.container.is-version8')
   const shell = container?.querySelector<HTMLElement>(`:scope > .${FILL_CLASS}`) ?? null
   if (!container) {
     shell?.remove()
@@ -530,7 +528,7 @@ function touchesLeftEntry(mutations: MutationRecord[]): boolean {
 function touchesFeed(mutations: MutationRecord[]): boolean {
   for (const m of mutations) {
     const target = m.target as Element | null
-    if (target?.closest?.('.recommended-container_floor-aside, .load-more-anchor')) return true
+    if (target?.closest?.('.recommended-container_floor-aside, .recommended-container_overseas, .load-more-anchor')) return true
     for (const n of Array.from(m.addedNodes)) {
       if (n instanceof Element && n.matches?.('.load-more-anchor, .bili-video-card, .feed-card, .floor-single-card'))
         return true
@@ -539,16 +537,22 @@ function touchesFeed(mutations: MutationRecord[]): boolean {
   return false
 }
 
-/** 卡片入场动画的类名（topbar.css §12.4） */
-const CARD_ENTER_CLASS = 'bili-elite-card-in'
-/** 首页推荐栅格 / 搜索结果列表：卡片入场判定与观察范围都用它 */
-const FEED_HOST_SELECTOR = '.recommended-container_floor-aside, .search-page .video-list'
 /**
- * 入场动画挂在「栅格那一格」上，不是挂在里面的封面卡上 —— 整格（含悬停衬底）一起淡入。
- * `.feed-card` / `.bili-feed-card` 是外层壳，`.bili-video-card` 是壳里那张卡
- * （骨架批次也是这个类名，靠下面的骨架判据排除），`.floor-single-card` 兜一下老结构。
+ * 首页卡片**不做**入场动画（2026-12-03 v020 定下的，别再往回加）。
+ *
+ * 这里原来有两套：本模块给新卡加 `.bili-elite-card-in`（topbar.css §12.4，淡入 + 上移 8px），
+ * homeUi.ts 再加一套 `.blie-motion-stagger`（错峰淡入 + 上移 10px）。内容流里都不合适：
+ * - 首屏 20+ 张卡一起淡入 → 整屏闪一下；
+ * - 往下滚加载下一批时错峰入场 → 整批卡「一块块亮起来」，用户原话「往下刷会闪」。
+ * - YouTube / Gemini 的列表也不做入场：内容直接出现在该在的位置，平滑感来自图片自己淡入。
+ *
+ * 所以 `markNewCards` 现在只负责「已关注」打标；卡片入场类、骨架判据、栅格选择器一并删掉。
+ * topbar.css §12.4 的 `@keyframes` 留着无害（没有元素再带那个类）。
  */
-const CARD_SELECTOR = '.feed-card, .bili-feed-card, .bili-video-card, .floor-single-card'
+/** 首页推荐栅格 / 搜索结果列表：观察范围用它。
+ *  首页两套结构并存：国内版 `_floor-aside`、海外版 `_overseas`（`/zh-Hans` 落到这套），
+ *  两个都要列，漏一个就是「静默不生效」。 */
+const FEED_HOST_SELECTOR = '.recommended-container_floor-aside, .recommended-container_overseas, .search-page .video-list'
 
 /** 「已关注」标签的打标类（样式见 topbar.css §18） */
 const FOLLOWED_CLASS = 'bili-elite-followed'
@@ -593,15 +597,6 @@ function markNewCards(mutations: MutationRecord[]) {
       if (!(n instanceof Element)) continue
       // 关注状态跟着卡片一起渲染出来，顺手打标 —— 等 sync() 那 200ms 去抖会看到橙→蓝闪一下
       markFollowedTags(n)
-      const cards = n.matches(CARD_SELECTOR) ? [n] : Array.from(n.querySelectorAll(CARD_SELECTOR))
-      for (const c of cards) {
-        if (c.classList.contains(CARD_ENTER_CLASS)) continue
-        // 外层那一格已经在淡入了，里面的节点别再叠一层
-        if (c.parentElement?.closest(`.${CARD_ENTER_CLASS}`)) continue
-        // 骨架格 / 脚本自己补的占位格里也有 .bili-video-card，它们不该淡入
-        if (c.querySelector('.bili-video-card__skeleton, .floor-skeleton, .bili-live-card__skeleton:not(.hide)')) continue
-        c.classList.add(CARD_ENTER_CLASS)
-      }
     }
   }
 }
@@ -639,8 +634,9 @@ function sameTargets(headers: Element[], feed: Element | null): boolean {
  */
 function observeRoots() {
   if (!observer) return
-  const ready = !!document.querySelector('.left-entry__item')
-  const headers = ready ? Array.from(document.querySelectorAll('.bili-header')) : []
+  const customTb = get('customTopbar')
+  const ready = customTb ? !!document.querySelector(FEED_HOST_SELECTOR) : !!document.querySelector('.left-entry__item')
+  const headers = (!customTb && ready) ? Array.from(document.querySelectorAll('.bili-header')) : []
   const feed = ready ? document.querySelector(FEED_HOST_SELECTOR) : null
   if (observing && sameTargets(headers, feed)) return
   observer.disconnect()
@@ -679,7 +675,7 @@ function startObservers() {
     // 信息流换过就打个脏标记，下一次 sync() 会重建预加载观察器
     if (preloadAnchor && touchesFeed(mutations)) preloadDirty = true
     markNewCards(mutations)
-    if (headerJustAppeared || (headerSeen && touchesLeftEntry(mutations)))
+    if (!get('customTopbar') && (headerJustAppeared || (headerSeen && touchesLeftEntry(mutations))))
       sync()
     schedule()
   })
@@ -767,10 +763,18 @@ function applyHomeOnly(enabled: boolean) {
     window.setTimeout(() => location.reload(), 0)
 }
 
-/** 首页判定（`/index.html` 也算，B 站两种入口都有） */
+/**
+ * 首页判定：`/`、`/index.html`，**以及 B 站会给首页加的语言前缀**。
+ *
+ * 2026-12-03 实测：`https://www.bilibili.com/` 会重定向到 `/zh-Hans`。
+ * 原来只认 `/` 和 `/index.html`，于是「首页滚动条常驻」（ROOT_HOME_SCROLL）在真实首页上
+ * 一直没生效 —— 表现就是首帧「整屏横移」那个老问题又回来了，但很难联想到是路径判定。
+ * 正则与 homeUi.ts 的 HOME_PATH 保持一致，改一处记得改另一处。
+ */
+const HOME_PATH = /^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/?)?(?:index\.html)?$/
+
 function isHomePage(): boolean {
-  return location.hostname === 'www.bilibili.com'
-    && (location.pathname === '/' || location.pathname === '/index.html')
+  return location.hostname === 'www.bilibili.com' && HOME_PATH.test(location.pathname)
 }
 
 /** 搜索页上参与涟漪的控件：排序行 + 展开「更多筛选」后的芯片 + 直播页的筛选行与排序行 +
@@ -783,6 +787,76 @@ const SEARCH_RIPPLE = [
   '.search-tabs .vui_tabs--nav-item',
 ].join(',')
 let offSearchRipple: (() => void) | null = null
+
+/**
+ * 搜索页「排序 / 日期 / 时长」三排胶囊的滑动指示块（1.3.0 v002，v007 修了 tab 切换）。
+ *
+ * `.search-conditions` 是一个 `display: block` 的容器，三排芯片都是它的 inline-block 子节点
+ * （日期 / 时长两排折叠在 `.more-conditions` 里，点「更多筛选」才展开），所以必须 `splitRows`
+ * —— 按 offsetTop 分组，一排一颗滑块，否则三排会共用一颗、位置打架。
+ * 直播 tab 那排是独立容器 `.live-condition`，单排，不需要分排。
+ *
+ * **两块容器是「先后出现」而不是「互斥」**：搜索页的「综合 / 视频 / 番剧 / 直播」是同一个
+ * SPA 里换 tab，先进综合页再切直播 tab 时，`.live-condition` 是后来才渲染出来的。
+ * v002 的「谁先出现就挂谁、挂完不再等」导致直播 tab 永远没有滑块，所以 v007 改成观察器常驻。
+ */
+let offSearchPill: (() => void) | null = null
+
+function mountSearchPill(): (() => void) | null {
+  const offs: Array<() => void> = []
+  /** 已经挂过的容器（Vue 换 tab 会重建节点，按节点去重、不按选择器去重） */
+  const mounted = new WeakSet<HTMLElement>()
+
+  const tryMount = () => {
+    const targets: Array<[string, { splitRows?: boolean }]> = [
+      ['.search-conditions', { splitRows: true }],
+      ['.live-condition', {}],
+    ]
+    for (const [selector, extra] of targets) {
+      const el = document.querySelector<HTMLElement>(selector)
+      if (!el || mounted.has(el))
+        continue
+      mounted.add(el)
+      offs.push(attachSlidingPill(el, {
+        itemSelector: '.vui_button--tab',
+        activeSelector: '.vui_button--active',
+        pillBg: 'var(--gm3-primary-container)',
+        ...extra,
+      }))
+    }
+  }
+
+  const release = () => offs.forEach(fn => fn())
+
+  tryMount()
+
+  /* **观察器必须常驻**（v007 修）：搜索页的「综合 / 视频 / 番剧 / 直播」是同一个 SPA 里
+     换 tab，`.search-conditions`（综合类页面）和 `.live-condition`（直播 tab）是**先后**
+     出现的两块 DOM，不是互斥的两个页面。原来「挂上任意一个就 disconnect」，结果先进综合页
+     的用户切到直播 tab 时，`.live-condition` 永远挂不上滑块 —— 那一排胶囊没有滑动指示块。
+
+     节流用 setTimeout，**不用 requestAnimationFrame**：标签页不可见时 rAF 停摆，
+     滑块会一个都挂不上（v007 在隐藏窗口里验收时踩到的）。 */
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const ob = new MutationObserver(() => {
+    if (timer)
+      return
+    timer = setTimeout(() => {
+      timer = null
+      tryMount()
+    }, 120)
+  })
+  ob.observe(document.documentElement, { childList: true, subtree: true })
+
+  return () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    ob.disconnect()
+    release()
+  }
+}
 
 /** 「搜索页优化」：同样只切一个 root class，纯 CSS 生效（无需 JS 观察器）。
  *  筛选按钮 / 标签的涟漪不是纯 CSS 能做的（见 ripple.ts），所以在搜索页上跟着这个开关装 / 卸。 */
@@ -797,19 +871,64 @@ function applySearchOnly(enabled: boolean) {
     offSearchRipple()
     offSearchRipple = null
   }
+  if (enabled && !offSearchPill) {
+    offSearchPill = mountSearchPill()
+  }
+  else if (!enabled && offSearchPill) {
+    offSearchPill()
+    offSearchPill = null
+  }
+  if (enabled && !condFlashMuted) {
+    condFlashMuted = true
+    suppressCondFlash()
+  }
 }
 
-/** 「搜索框材质」/「搜索面板材质」：只切 root class，纯 CSS 生效（无需 JS 观察器） */
-function applySearchBoxGlass(enabled: boolean) {
-  document.documentElement.classList.toggle(ROOT_SEARCHBOX_GLASS, enabled)
-}
+/** 首帧抑制只做一次（applySearchOnly 会随开关多次调用） */
+let condFlashMuted = false
 
-function applySearchPanelGlass(enabled: boolean) {
-  document.documentElement.classList.toggle(ROOT_SEARCHPANEL_GLASS, enabled)
-}
+/**
+ * 首帧抑制「更多筛选」折叠区的展开 → 收回动画（1.3.0 v009）。
+ *
+ * B 站这段折叠完全由**内联 style** 驱动：展开时 `style="transition: height .2s"`（没有 height，
+ * 按自然高度撑开），收起时写成 `style="height: 0px; transition: height .2s"`。也就是说
+ * Vue 挂载完才把高度收到 0，而那一帧已经按「展开」渲染过，0.2s 过渡又把收回过程播了一遍 ——
+ * 用户看到的就是「打开先闪一下展开的样子（连日期输入框的灰边都在），再迅速收回」。
+ *
+ * 这里在 document_start 先挂 `bili-elite-cond-boot`（CSS 里那段时间折叠区按 0 高渲染、
+ * 过渡关掉），等折叠区第一次被写入 height 之后再摘掉 —— 那次写入不播动画，一帧都不闪。
+ * 摘掉之后 B 站怎么写高度就怎么表现，用户点「更多筛选」的展开动画照旧。
+ *
+ * 兜底 1.5s：万一 B 站这次没写 height（比如别的灰度版本），也不能让折叠区一直 0 高。
+ */
+function suppressCondFlash() {
+  const root = document.documentElement
+  root.classList.add(ROOT_COND_BOOT)
 
-function applyHomePanelGlass(enabled: boolean) {
-  document.documentElement.classList.toggle(ROOT_HOMEPANEL_GLASS, enabled)
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let observer: MutationObserver | null = null
+
+  const done = () => {
+    root.classList.remove(ROOT_COND_BOOT)
+    observer?.disconnect()
+    observer = null
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+
+  timer = setTimeout(done, 1500)
+  observer = new MutationObserver(() => {
+    if (!document.querySelector('.search-conditions > .conditions-order[style*="height"]'))
+      return
+    done()
+  })
+  observer.observe(document.documentElement, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style'],
+  })
 }
 
 /** 「首页预加载」：只切 root class，纯 CSS 生效（无需 JS 观察器） */
@@ -841,7 +960,7 @@ function applyPreload(enabled: boolean) {
 function nudgePreload() {
   if (document.hidden) return
   const anchor = document.querySelector<HTMLElement>(
-    '.recommended-container_floor-aside .container > .load-more-anchor',
+    '.container.is-version8 > .load-more-anchor',
   )
   if (!anchor || !anchor.isConnected) return
   if (anchor.getBoundingClientRect().bottom <= window.innerHeight + 200) {
@@ -859,7 +978,7 @@ function nudgePreload() {
  */
 function syncPreloadAnchor(force = false) {
   const anchor = document.querySelector<HTMLElement>(
-    '.recommended-container_floor-aside .container > .load-more-anchor',
+    '.container.is-version8 > .load-more-anchor',
   )
   // force：节点没变也要重建观察器 —— 重建时的初始回调会按当前几何重新判定一次
   if (!force && anchor === preloadAnchor) return
@@ -926,26 +1045,6 @@ function applyCardScopes() {
   }
 }
 
-/** 把设置里的搜索框 / 搜索面板模糊、遮罩强度写入 CSS 变量，所有页面统一生效 */
-function applySearchParams() {
-  const box = getSearchBoxParams()
-  const panel = getSearchPanelParams()
-  const root = document.documentElement.style
-  root.setProperty('--bili-searchbox-blur', `${box.blur}px`)
-  // 遮罩是不透明度（0–1），独立于模糊：模糊拉到 0 也能靠它把白底关掉
-  root.setProperty('--bili-searchbox-tint', `${Math.min(100, Math.max(0, box.tint)) / 100}`)
-  root.setProperty('--bili-searchpanel-blur', `${panel.blur}px`)
-  root.setProperty('--bili-searchpanel-tint', `${Math.min(100, Math.max(0, panel.tint)) / 100}`)
-}
-
-/** 把「触发面板」的模糊 / 遮罩强度写入 CSS 变量（topbar.css §7.1 / §7.5 共用） */
-function applyHomePanelParams() {
-  const { blur, tint } = getHomePanelParams()
-  const root = document.documentElement.style
-  root.setProperty('--bili-homepanel-blur', `${blur}px`)
-  root.setProperty('--bili-homepanel-tint', `${Math.min(100, Math.max(0, tint)) / 100}`)
-}
-
 /**
  * 把「预加载范围」（百分比）写成 CSS 变量：topbar.css §11 用它做哨兵的位移。
  * 写成 vh 是因为哨兵的触发判据基于视口高度，用百分比才能随窗口大小自适应。
@@ -978,22 +1077,25 @@ export function setupTopbarOptimize(): () => void {
 
   // 顶栏优化对所有页面始终生效（无开关）；各「材质」才是毛玻璃的开关
   ensureStyle()
+  // 「这一篇是搜索页」的标记：只认 hostname，赶在首帧之前挂上（画布底色要用，见 §1.0.1）
+  if (location.hostname === 'search.bilibili.com') {
+    document.documentElement.classList.add(ROOT_SEARCH_PAGE)
+    // 画布底色**同时**写成内联样式（v061）：`<style>` 里的规则要等样式表注入 + 解析才参与首帧，
+    // 内联样式在第一次绘制前就是最终值，不存在「先按 B 站的底画一帧、再翻成 #f8f9fa」。
+    // 夜间由 night.css 的 `!important` 压回深色（内联样式只能被 !important 覆盖）。
+    document.documentElement.style.backgroundColor = '#f8f9fa'
+  }
   applyHome(true)
   applyHomeOnly(get('homeOptimize'))
   applySearchOnly(get('searchOptimize'))
   applyGlass(get('topbarGlass'))
   applyTopbarFade(get('topbarFade'))
-  applySearchBoxGlass(get('searchBoxGlass'))
-  applySearchPanelGlass(get('searchPanelGlass'))
-  applyHomePanelGlass(get('homePanelGlass'))
   applyPreload(get('preload'))
   applyCardScopes()
   applyLayoutCompact()
   applyNativeHide()
   applyMascotLogo()
   applyTopbarParams()
-  applySearchParams()
-  applyHomePanelParams()
   applyPreloadParams()
 
   const off = onConfigChange((key) => {
@@ -1007,12 +1109,6 @@ export function setupTopbarOptimize(): () => void {
       applyHomeOnly(get('homeOptimize'))
     } else if (key === 'searchOptimize') {
       applySearchOnly(get('searchOptimize'))
-    } else if (key === 'searchBoxGlass') {
-      applySearchBoxGlass(get('searchBoxGlass'))
-    } else if (key === 'searchPanelGlass') {
-      applySearchPanelGlass(get('searchPanelGlass'))
-    } else if (key === 'homePanelGlass') {
-      applyHomePanelGlass(get('homePanelGlass'))
     } else if (key === 'preload') {
       applyPreload(get('preload'))
     } else if (key === 'mascotLogo') {
@@ -1023,9 +1119,6 @@ export function setupTopbarOptimize(): () => void {
   })
 
   const offTopbarParams = onTopbarParamsChange(applyTopbarParams)
-  const offSearchBoxParams = onSearchBoxParamsChange(applySearchParams)
-  const offSearchPanelParams = onSearchPanelParamsChange(applySearchParams)
-  const offHomePanelParams = onHomePanelParamsChange(applyHomePanelParams)
   const offPreloadParams = onPreloadParamsChange(applyPreloadParams)
 
   const dispose = () => {
@@ -1033,9 +1126,6 @@ export function setupTopbarOptimize(): () => void {
     offSearchRipple?.()
     offSearchRipple = null
     offTopbarParams()
-    offSearchBoxParams()
-    offSearchPanelParams()
-    offHomePanelParams()
     offPreloadParams()
     stopKeepAlive()
     preloadObserver?.disconnect()
@@ -1054,9 +1144,6 @@ export function setupTopbarOptimize(): () => void {
       ROOT_HOME_ONLY,
       ROOT_HOME_SCROLL,
       ROOT_SEARCH_ONLY,
-      ROOT_SEARCHBOX_GLASS,
-      ROOT_SEARCHPANEL_GLASS,
-      ROOT_HOMEPANEL_GLASS,
       ROOT_PRELOAD,
       ROOT_RAIL_COMPACT,
       ROOT_NOTICE_COMPACT,
@@ -1069,12 +1156,6 @@ export function setupTopbarOptimize(): () => void {
     document.documentElement.style.removeProperty('--bili-topbar-tint')
     document.documentElement.style.removeProperty('--bili-topbar-bright')
     document.documentElement.style.removeProperty('--bili-topbar-arrow')
-    document.documentElement.style.removeProperty('--bili-searchbox-blur')
-    document.documentElement.style.removeProperty('--bili-searchbox-tint')
-    document.documentElement.style.removeProperty('--bili-searchpanel-blur')
-    document.documentElement.style.removeProperty('--bili-searchpanel-tint')
-    document.documentElement.style.removeProperty('--bili-homepanel-blur')
-    document.documentElement.style.removeProperty('--bili-homepanel-tint')
     document.documentElement.style.removeProperty('--bili-preload-dist')
     document.documentElement.style.removeProperty('--bili-logo-img')
   }

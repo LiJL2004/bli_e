@@ -1,8 +1,11 @@
+import { isHomePathname } from '../../shared/bilibiliDom'
 import { get, onConfigChange } from '../config'
 import floatCss from './floatingButtons.css?inline'
 import { registerFloatDock } from './floatDock'
+import { registerM3ShadowRoot } from './m3ThemeEngine'
 import { setNightMode } from './labFeatures'
 import { refreshPage } from './pageActions'
+import { installRipple } from './ripple'
 import { LAYER_FLOATS, bindLayerToWebFullscreen } from './videoLayer'
 
 /**
@@ -36,7 +39,7 @@ const RING_LEN = 2 * Math.PI * 21
 
 /** 首页（`/` 或 `/index.html`）：只有这里给「刷新」 */
 function isHomePage() {
-  return location.hostname === 'www.bilibili.com' && /^\/(?:index\.html)?$/.test(location.pathname)
+  return location.hostname === 'www.bilibili.com' && isHomePathname(location.pathname)
 }
 
 /** 返回顶部：顶栏横线 + 向上箭头（和 B 站原生那枚同一个语义，不描边、纯线条） */
@@ -85,6 +88,9 @@ export function setupFloatingButtons(): () => void {
   const offLayer = bindLayerToWebFullscreen(host, LAYER_FLOATS)
 
   const shadow = host.attachShadow({ mode: 'open' })
+  // 浮钮是面板的兄弟节点，颜色靠 `:root` 的 `--gm3-*` 继承（自定义属性会穿过 Shadow 边界）。
+  // 登记一下是留给将来「按组件换肤」：宿主上会多一个 `data-bili-m3`。
+  registerM3ShadowRoot(shadow)
   // 胶囊化（实验室 → 浮动键胶囊化）时，圆键向左展开成「图标 + 文字」的长条。
   // 文字默认就在 DOM 里（display:none），展开时只是把宽度从 44px 撑开，
   // 因为整列是靠右对齐的，宽度一长就是向左展开。
@@ -100,6 +106,9 @@ export function setupFloatingButtons(): () => void {
   `
 
   const stack = shadow.getElementById('stack') as HTMLElement
+  // 涟漪（1.2.6 v046）：浮钮是圆键，涟漪铺满整颗 —— 与面板 / 顶栏同一套 installRipple，
+  // 样式由它自己注入到这个 shadow 里（ripple.css 全仓库唯一一份）
+  const offRipple = installRipple(shadow, '.fab')
   const backtopBtn = shadow.getElementById('backtop') as HTMLButtonElement
   const refreshBtn = shadow.getElementById('refresh') as HTMLButtonElement | null
   const nightBtn = shadow.getElementById('night') as HTMLButtonElement
@@ -249,6 +258,7 @@ export function setupFloatingButtons(): () => void {
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('load', bindScroll)
     offConfig()
+    offRipple()
     offDock()
     offLayer()
     host.remove()
