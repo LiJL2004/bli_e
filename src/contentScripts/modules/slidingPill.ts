@@ -30,6 +30,11 @@ export interface SlidingPillOptions {
    * 每排各用一颗滑块 —— 按 offsetTop 分组，一排只可能有一个选中项。
    */
   splitRows?: boolean
+  /**
+   * 首次挂载时播一次「从 (0,0) 宽高弹簧展开到选中项」的动效（1.3.0 v025）。
+   * 默认 false，避免影响搜索页 / 消息页等既有调用点；空间页 dock / 侧栏 / 筛选条开启。
+   */
+  expandOnMount?: boolean
 }
 
 export function attachSlidingPill(
@@ -41,6 +46,7 @@ export function attachSlidingPill(
     activeSelector = '.is-active',
     pillBg,
     splitRows = false,
+    expandOnMount = false,
   } = options
 
   // 尊重系统「减弱动态效果」：滑块直接跳到位，不播弹簧
@@ -61,6 +67,15 @@ export function attachSlidingPill(
 
   /** 一排（或整个容器）一颗滑块，key = 行的 offsetTop（不分排时固定 'all'） */
   const pills = new Map<string, HTMLElement>()
+  const expandedKeys = new WeakSet<HTMLElement>()
+  /**
+   * 每颗滑块上一次落位的几何（x|y|w|h）。重复 sync 量到同一组值时直接跳过：
+   * `attachSlidingPill` 末尾的 `setTimeout(sync(false), 0)` 和 ResizeObserver 的首次回调
+   * 都会在展开过渡刚起步时再调一次 `sync(false)` —— 旧实现会走「关过渡 + 重写目标几何」，
+   * 把刚开始的 0×0 → 完整胶囊的过渡当场取消，看起来就是「动效没生效、直接跳到位」。
+   * 几何没变就没必要再写一次，让过渡自己跑完。
+   */
+  const placedGeom = new WeakMap<HTMLElement, string>()
 
   const ensurePill = (key: string): HTMLElement => {
     const existed = pills.get(key)
@@ -90,11 +105,34 @@ export function attachSlidingPill(
     const x = (aRect.left - cRect.left) * k + container.scrollLeft - container.clientLeft
     const y = (aRect.top - cRect.top) * k + container.scrollTop - container.clientTop
 
+    const w = active.offsetWidth
+    const h = active.offsetHeight
+    const geom = `${x.toFixed(2)}|${y.toFixed(2)}|${w}|${h}`
+    // 几何没变（重复 sync / 初始 RO 回调）且已经显示 → 什么都不做，别打断进行中的过渡
+    if (placedGeom.get(pill) === geom && pill.style.opacity === '1')
+      return
+
     const apply = () => {
       pill.style.opacity = '1'
-      pill.style.width = `${active.offsetWidth}px`
-      pill.style.height = `${active.offsetHeight}px`
+      pill.style.width = `${w}px`
+      pill.style.height = `${h}px`
       pill.style.transform = `translate3d(${x}px, ${y}px, 0)`
+      placedGeom.set(pill, geom)
+    }
+
+    const shouldExpand = expandOnMount && !reducedMotion && !expandedKeys.has(pill)
+    if (shouldExpand) {
+      expandedKeys.add(pill)
+      const prev = pill.style.transition
+      pill.style.transition = 'none'
+      pill.style.opacity = '0'
+      pill.style.width = '0px'
+      pill.style.height = '0px'
+      pill.style.transform = `translate3d(${x}px, ${y}px, 0)`
+      void pill.offsetHeight // 强制回流，让起点帧生效
+      pill.style.transition = prev
+      apply()
+      return
     }
 
     if (!animate || reducedMotion) {
@@ -104,8 +142,10 @@ export function attachSlidingPill(
       apply()
       void pill.offsetHeight // 强制回流，让上面这帧立刻生效
       pill.style.transition = prev
+      expandedKeys.add(pill)
     }
     else {
+      expandedKeys.add(pill)
       apply()
     }
   }
@@ -119,6 +159,7 @@ export function attachSlidingPill(
       const active = items.find(el => el.offsetWidth > 0 && el.matches(activeSelector))
       if (!active) {
         pill.style.opacity = '0'
+        placedGeom.delete(pill)
         return
       }
       place(pill, active, animate)
@@ -155,6 +196,7 @@ export function attachSlidingPill(
       const active = list.find(el => el.matches(activeSelector))
       if (!active) {
         pill.style.opacity = '0'
+        placedGeom.delete(pill)
         continue
       }
       place(pill, active, animate)

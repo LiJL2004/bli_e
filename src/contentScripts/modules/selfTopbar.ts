@@ -5,6 +5,7 @@ import { chromeApi } from '../storage'
 import { loadHomePanelHtml } from './topbarOptimize'
 import { installRipple } from './ripple'
 import selfTopbarCss from './selfTopbar.css?inline'
+import topbarCss from './topbar.css?inline'
 
 /**
  * 「顶栏优化」：整条顶栏由扩展自己画，不再等 B 站那套 header 脚本。
@@ -57,6 +58,8 @@ const ROOT_NO_UPLOAD = 'bili-elite-tb-no-upload'
  * 横跳到 10px。`location` 在 document_start 就是最终值，没有这个中间态。
  */
 const ROOT_EDGE = 'bili-elite-tb-edge'
+/** 个人空间页专用形态（1.3.0 v028）：顶栏不吸顶（绝对定位随页面滚走）、底色固定为页面背景色 */
+const ROOT_SPACE = 'bili-elite-tb-space'
 const HISTORY_KEY = 'bili-elite-search-history'
 /**
  * 历史最多存多少条（1.2.4 v013：10 → 100）。
@@ -135,6 +138,8 @@ let hotWords: string[] | null = null
 let historyWords: string[] | null = null
 /** 历史写失败只提示一次（扩展上下文失效后每次搜索都会失败，别刷屏） */
 let historyWriteWarned = false
+/** `chrome.storage.local` 的历史变更监听，卸载时摘掉（见 watchHistory） */
+let historyUnwatch: (() => void) | null = null
 let panelHtmlPromise: Promise<string> | null = null
 let panelFilled = false
 let suggestTimer: number | null = null
@@ -157,6 +162,22 @@ function injectStyle() {
 
 function removeStyle() {
   document.getElementById(STYLE_ID)?.remove()
+}
+
+/** 个人空间页（1.3.0 v028）：topbarOptimize 在 space 上整套不接（不注入 topbar.css），
+ *  自绘顶栏要用的字标 / 箭头 / 搜索图标变量与「首页 ∨」频道面板样式都在 topbar.css 里，
+ *  这里只在 space 上补注入一份；别的页面由 topbarOptimize 自己注入，不重复。 */
+const SPACE_BASE_STYLE_ID = 'bili-elite-tb-space-base'
+function injectSpaceBaseStyle() {
+  if (document.getElementById(SPACE_BASE_STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = SPACE_BASE_STYLE_ID
+  style.textContent = topbarCss
+  ;(document.head || document.documentElement).appendChild(style)
+}
+
+function removeSpaceBaseStyle() {
+  document.getElementById(SPACE_BASE_STYLE_ID)?.remove()
 }
 
 function escapeHtml(text: string): string {
@@ -309,7 +330,9 @@ function readHistory(): Promise<string[]> {
     try {
       store.get([HISTORY_KEY], (all: Record<string, unknown>) => {
         const list = all?.[HISTORY_KEY]
-        historyWords = Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []
+        const next = Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []
+        // 读取期间如果 onChanged 已经推来更新的版本，别拿这份旧快照盖回去
+        if (historyWords === null) historyWords = next
         resolve(historyWords)
       })
     }
@@ -334,6 +357,52 @@ function writeHistory(list: string[]) {
       warn('搜索历史写入失败（扩展上下文可能已失效，刷新页面可恢复）')
     }
   }
+}
+
+/**
+ * 把存储里的历史同步进内存并刷新面板。
+ *
+ * 跨窗口 / 跨标签页同步靠 `chrome.storage.local` 的 `onChanged`（与夜间模式走
+ * `storage.onChanged` 是同一套机制）：一处新增 / 删除 / 清空，其它窗口立刻跟着变，
+ * 不用等重开面板或刷新页面。自己写入也会收到回调，内容一样时直接跳过，
+ * 免得删词条时的 FLIP 动画被整块重绘打断。
+ */
+function adoptHistory(raw: unknown) {
+  const list = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : []
+  if (historyWords && historyWords.join('\0') === list.join('\0')) return
+  historyWords = list
+  // 面板没开、或正在显示联想时不用重绘：下次打开 / 清空输入会按最新数据渲染，
+  // 否则会把历史区从联想面板底下重新露出来
+  if (els && els.search.classList.contains('is-open') && !els.input.value.trim()) renderHistory()
+}
+
+function watchHistory() {
+  if (historyUnwatch) return
+  try {
+    const onChanged = chromeApi()?.storage?.onChanged
+    if (!onChanged?.addListener) return
+    const listener = (changes: Record<string, any>, ns: string) => {
+      if (ns !== 'local' || !changes || !(HISTORY_KEY in changes)) return
+      adoptHistory(changes[HISTORY_KEY]?.newValue)
+    }
+    onChanged.addListener(listener)
+    historyUnwatch = () => {
+      try {
+        onChanged.removeListener?.(listener)
+      }
+      catch {
+        // 上下文已失效：监听已随之断开
+      }
+    }
+  }
+  catch {
+    // 上下文已失效：没有跨窗口同步，不影响本页
+  }
+}
+
+function unwatchHistory() {
+  historyUnwatch?.()
+  historyUnwatch = null
 }
 
 function pushHistory(keyword: string) {
@@ -1554,6 +1623,7 @@ function onPanelWheel(event: WheelEvent) {
 function bind() {
   if (!els || docBound) return
   docBound = true
+  watchHistory()
   const { form, input, search, panel } = els
 
   input.addEventListener('focus', () => {
@@ -1649,6 +1719,7 @@ function bind() {
 function unbind() {
   if (!docBound) return
   docBound = false
+  unwatchHistory()
   document.removeEventListener('pointerdown', onDocPointerDown, true)
   els?.input.removeEventListener('keydown', onKeyDown)
   els?.panel.removeEventListener('wheel', onPanelWheel)
@@ -1719,6 +1790,8 @@ function unmount() {
   user = null
   panelFilled = false
   hotWords = null
+  // 卸载期间监听已摘掉，可能漏掉别的窗口的改动；下次挂载重新读一份最新的
+  historyWords = null
   lastHistorySig = ''
   lastHotSig = ''
   activeRow = -1
@@ -1750,19 +1823,24 @@ function applyUploadHide(on: boolean) {
 }
 
 function apply(enabled: boolean) {
+  const isSpace = location.hostname === 'space.bilibili.com'
   document.documentElement.classList.toggle(ROOT_ON, enabled)
   // 反向类见 ROOT_OFF 的注释：搜索页画布那条规则靠它「默认生效、关掉才撤」
   document.documentElement.classList.toggle(ROOT_OFF, !enabled)
+  // 空间站专用形态（1.3.0 v028）：不吸顶、底色与页面背景融为一体，见 selfTopbar.css §8
+  document.documentElement.classList.toggle(ROOT_SPACE, enabled && isSpace)
   // 边距类跟顶栏一起挂：顶栏不在时它不命中任何元素，但留着会让「关掉再打开」少一次重排
   document.documentElement.classList.toggle(ROOT_EDGE, enabled && isEdgePage())
   if (enabled) {
     injectStyle()
+    if (isSpace) injectSpaceBaseStyle()
     mount()
     applyUploadHide(get('uploadBtnHide'))
   }
   else {
     unmount()
     removeStyle()
+    removeSpaceBaseStyle()
     applyUploadHide(false)
   }
 }
@@ -1790,7 +1868,7 @@ const TOPBAR_RIPPLE = [
 ].join(',')
 
 export function setupSelfTopbar(): () => void {
-  // 个人空间 / 历史 / 直播站：整条顶栏保持 B 站原版（与顶栏改造同一套排除）
+  // 历史记录 / 直播站：整条顶栏保持 B 站原版（个人空间 1.3.0 v028 起已接入，走 ROOT_SPACE 形态）
   if (isExcluded()) return () => {}
 
   const off = onConfigChange((key) => {
@@ -1818,7 +1896,10 @@ export function setupSelfTopbar(): () => void {
 
 function isExcluded(): boolean {
   const host = location.hostname
-  if (host === 'space.bilibili.com' || host === 'live.bilibili.com') return true
+  // 1.3.0 v028：个人空间页也接入自绘顶栏（不吸顶 + 底色融进背景，见 ROOT_SPACE）；
+  // 直播站 / 历史记录仍保持 B 站原版顶栏
+  if (host === 'live.bilibili.com') return true
+  if (host !== 'www.bilibili.com') return false
   const path = location.pathname
   return path === '/history' || path === '/account/history'
 }

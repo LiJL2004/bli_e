@@ -35,7 +35,7 @@ const ROOT = 'bili-elite-space'
 const HOST_ROOT = 'bili-elite-space-host'
 const STYLE_ID = 'bili-elite-space-style'
 /** 侧边分类、排序胶囊、「播放全部」、副导航栏的 tab —— 空间页里独立摆放的可点控件 */
-const RIPPLE_TARGETS = '.side-nav__item, .radio-filter__item, .playall-btn, .nav-tab__item'
+const RIPPLE_TARGETS = '.side-nav__item, .radio-filter__item, .playall-btn, .nav-tab__item, .fav-item, .favlist-aside .vui_sidebar-item, .fav-sidenav .nav-item, .view-switcher__trigger, .toutu-editor-trigger, .lists-view-mode__action, .toutu-editor__header .vui_tabs--nav-item, .toutu-photo-list__item button'
 /**
  * 动态流卡片底部的三颗操作键（转发 / 评论 / 点赞）：与动态页 `t.bilibili.com` 同一套涟漪。
  *

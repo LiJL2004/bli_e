@@ -40,96 +40,72 @@
    · .radio-filter__item  34px 高 / padding 0 15 / 6px 圆角；
      未选中 #F6F7F8 底 + #61666D 字，选中 #00AEEC 底 + 白字 */
 
-/* ---------- 1. 侧边分类（方案 F：Linear / Vercel 极简纵线发光光标） ----------
-   容器仍是单列 grid（`max-content`）：同一组里的按钮**自动等宽**（取最宽的那个），
-   「音频 0」这种一位数字的不会比「图文 15」窄一截。用户明确要求「大小位置保持一致」，
-   靠 min-width 猜数字位数不行 —— 动态页的「全部」可能带三位数。
-
-   v065 换掉旧版「实心胶囊 + 全铺状态层」：胶囊一多，整列看起来像一排彩色按钮，
-   和侧栏「辅助导航」的身份不符。现在左边一条 1.5px 纵线当轨道，选中项由一根
-   2.5px 发光短条标出来（位置由 spaceSideNav.ts 写进 --blie-sidenav-y / -h），
-   悬停只给一道从左往右淡出的微渐变，并把文字右推 2px —— 安静但读得出「活」。 */
-
-/* 1.1 按钮靠右、内容不动（v037 定的，方案 F 不改）
-   v036 把侧栏容器一起收窄了，按钮是贴近内容了，但**右侧内容跟着左移** 36~54px
-   （动态页最明显：卡片变宽、列数都变了）。用户要求内容保持 B 站原位，只让按钮靠过去。
-
-   所以容器回到 B 站原样（150px + `margin-right: 16px`，一个字都不改），改由
-   `.side-nav` 自己右对齐：右边留 4px → 按钮右边缘离内容 20px。
-   `margin-left: auto` 要求 `.side-nav` 有确定宽度（下面那条 `fit-content`）才生效，
-   父容器是普通 block（三个子页都是 div），不需要动 flex。 */
+/* ---------- 1. 侧边分类（1.3.0 v021：替换为 demo 同款毛玻璃卡片 + 弹簧滑动胶囊） ----------
+   移除旧版方案 F（1.5px 左侧纵线 + 2.5px 发光竖条 + 右淡渐变），改为与 demo 一致的
+   GM3 毛玻璃圆角卡片 + `slidingPill.ts` 驱动的 `.blie-slide-pill` 胶囊滑块。 */
 html.bili-elite-space .side-nav {
   position: relative;
   display: grid;
   grid-template-columns: max-content;
   gap: 4px;
+  box-sizing: border-box;
   width: fit-content !important;
+  min-width: 112px;
+  padding: 8px !important;
   margin-left: auto !important;
   margin-right: 4px !important;
-  /* 左侧纵线轨道：指示条就压在它上面（left: -1.5px，正好盖住） */
-  border-left: 1.5px solid var(--gm3-divider);
+  border-left: none !important;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
 }
 
-/* 1.2 纵向滑动发光指示条：位置 / 高度由 spaceSideNav.ts 写进 CSS 变量。
-   `.is-init` 是首帧标记 —— 挂上去那一帧不能滑，否则会从最顶上滑下来。 */
+/* 旧版纵向发光条彻底隐藏（即使旧节点残留也不会露出） */
 html.bili-elite-space .side-nav > .blie-space-sidenav-indicator {
-  position: absolute;
-  left: -1.5px;
-  top: 0;
-  z-index: 2;
-  width: 2.5px;
-  height: var(--blie-sidenav-h, 36px);
-  border-radius: 999px;
-  background-color: var(--gm3-primary);
-  box-shadow: 0 0 10px var(--gm3-primary-glow);
-  pointer-events: none;
-  transform: translate3d(0, var(--blie-sidenav-y, 0px), 0);
-  transition:
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 340ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html.bili-elite-space .side-nav > .blie-space-sidenav-indicator.is-init {
-  transition: none;
+  display: none !important;
 }
 
 html.bili-elite-space .side-nav__item {
   position: relative;
+  z-index: 1;
   overflow: hidden;
+  display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 36px;
-  padding: 0 12px 0 14px;
+  height: 38px;
+  padding: 0 14px !important;
   gap: 12px;
   box-sizing: border-box;
-  border-radius: 0 10px 10px 0;
-  /* B 站是 `background-color .3s`，会把下面的渐变覆盖卡在旧值（v032 踩过）——
-     所以底色只走 `background` 简写并显式声明过渡，不加 !important 就会先灰一下再变 */
+  border-radius: 999px !important;
   background: transparent !important;
   isolation: isolate;
   --blie-ripple-color: var(--gm3-primary);
   --blie-ripple-z: -1;
   -webkit-tap-highlight-color: transparent;
+  scale: 1;
   transition:
-    background 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms var(--gm3-ease-standard),
-    padding-left 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring) !important;
 }
 
-/* 方案 F 用右侧淡出渐变代替旧版 ::before 全铺状态层 */
 html.bili-elite-space .side-nav__item::before {
   display: none;
 }
 
 html.bili-elite-space .side-nav__item:hover:not(.active) {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gm3-on-surface) 5%, transparent), transparent 90%) !important;
-  padding-left: 16px;
+  background-color: var(--gm3-state-hover) !important;
 }
 
-/* 字号：主文 15px / 数量 12px。v034 曾把两者都放到 16px，方案 F 里按钮更矮（36px），
-   16px 两行字挤在一起；数量用等宽数字对齐，扫一眼就能比大小。 */
+html.bili-elite-space .side-nav__item:active {
+  scale: 0.96;
+}
+
 html.bili-elite-space .side-nav__item .side-nav__item__main-text {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 500;
   color: var(--gm3-on-surface-variant);
@@ -142,23 +118,26 @@ html.bili-elite-space .side-nav__item .side-nav__item__sub-text {
   color: var(--gm3-on-surface-muted);
 }
 
-/* 选中态：微渐变环境光 + 品牌蓝字（B 站原本是实心蓝底白字，一并换掉） */
+/* 退化保证：滑块尚未挂上时保留静态选中底色；挂上后由 .blie-slide-pill 统一滑动绘制 */
+html.bili-elite-space .side-nav:not(.blie-slide-track) .side-nav__item.active {
+  background-color: var(--gm3-secondary-container) !important;
+}
+
+html.bili-elite-space .side-nav.blie-slide-track .side-nav__item.active {
+  background: transparent !important;
+}
+
 html.bili-elite-space .side-nav__item.active {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gm3-primary) 11%, transparent), transparent 92%) !important;
+  --blie-ripple-color: var(--gm3-on-secondary-container);
 }
 
-html.bili-elite-space .side-nav__item.active .side-nav__item__main-text {
-  color: var(--gm3-primary) !important;
-  font-weight: 600;
-}
-
+html.bili-elite-space .side-nav__item.active .side-nav__item__main-text,
 html.bili-elite-space .side-nav__item.active .side-nav__item__sub-text {
-  color: var(--gm3-primary) !important;
+  color: var(--gm3-on-secondary-container) !important;
   font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.bili-elite-space .side-nav > .blie-space-sidenav-indicator,
   html.bili-elite-space .side-nav__item {
     transition: none !important;
   }
@@ -206,35 +185,63 @@ html.bili-elite-space .playall-btn .vui_icon {
   color: inherit;
 }
 
-/* ---------- 3. 排序 / 筛选胶囊 ----------
-   白底 + 描边：这几排按钮下面就是白色内容区，透明底会让未选中的看起来像普通文字
-   （v032 在投稿页实测过），描边 chip 才有控件感。选中时描边改透明而不是去掉 ——
-   保持盒宽一致，切换时不跳。 */
-html.bili-elite-space .radio-filter__item {
+/* ---------- 3. 排序 / 筛选胶囊（1.3.0 v021：替换为 demo 同款滑动胶囊轨道） ---------- */
+html.bili-elite-space .radio-filter {
   position: relative;
-  overflow: hidden;
-  height: 34px;
-  padding: 0 16px;
-  border: 1px solid var(--gm3-outline-variant);
-  border-radius: 999px;
-  background-color: var(--gm3-surface-lowest);
-  color: var(--gm3-on-surface);
-  font-weight: 500;
-  isolation: isolate;
-  --blie-ripple-z: -1;
-  -webkit-tap-highlight-color: transparent;
-  transition: none !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--gm3-surface-container) 82%, transparent) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
-html.bili-elite-space .radio-filter__item:hover {
-  background-color: var(--gm3-surface-container);
+html.bili-elite-space .radio-filter__item {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background-color: transparent !important;
+  color: var(--gm3-on-surface-variant) !important;
+  font-size: 13px;
+  font-weight: 500;
+  isolation: isolate;
+  --blie-ripple-color: var(--gm3-primary);
+  --blie-ripple-z: -1;
+  -webkit-tap-highlight-color: transparent;
+  scale: 1;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring) !important;
+}
+
+html.bili-elite-space .radio-filter__item:hover:not(.radio-filter__item--active) {
+  background-color: var(--gm3-state-hover) !important;
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-space .radio-filter:not(.blie-slide-track) .radio-filter__item.radio-filter__item--active {
+  background-color: var(--gm3-secondary-container) !important;
+}
+
+html.bili-elite-space .radio-filter.blie-slide-track .radio-filter__item.radio-filter__item--active {
+  background-color: transparent !important;
 }
 
 html.bili-elite-space .radio-filter__item.radio-filter__item--active {
-  border-color: transparent;
-  background-color: var(--gm3-primary-container);
-  color: var(--gm3-primary);
+  color: var(--gm3-on-secondary-container) !important;
+  --blie-ripple-color: var(--gm3-on-secondary-container);
   font-weight: 600;
+}
+
+html.bili-elite-space .radio-filter__item:active {
+  scale: 0.94;
 }
 
 /* ---------- 4. 副导航栏（主页 / 动态 / 投稿 / 合集和系列 / 收藏 / 追番追剧 / 设置）----------
@@ -270,67 +277,62 @@ html.bili-elite-space .nav-bar .nav-tab > .nav-tab-cursor {
   display: none !important;
 }
 
-/* 4.3 Tab 项：圆角状态层 + 涟漪宿主。
-   overflow: hidden 是涟漪需要的（不然 140px 直径的圆会糊到隔壁 tab 上）。
-   v065：圆角从「标签页」那套 10px 10px 0 0 改成四角 12px —— 指示条已经换成底部小圆点
-   （§4.7），不再需要把 tab 做成贴着底边的标签形状。 */
+/* 4.2.1 旧版 18px 底部圆点彻底隐藏，改为 slidingPill.ts 胶囊滑块 */
+html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator {
+  display: none !important;
+}
+
+/* 4.3 Tab 项：与 demo 一致的 999px 胶囊高度与间距（居中在 64px 悬浮导航卡片内） */
+html.bili-elite-space .nav-bar .nav-tab {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 html.bili-elite-space .nav-bar .nav-tab__item {
   position: relative;
+  z-index: 1;
   box-sizing: border-box;
-  border-radius: 12px;
+  height: 40px !important;
+  margin-left: 0 !important;
+  padding: 0 14px !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px !important;
   overflow: hidden;
   isolation: isolate;
-  /* 未选中：M3 的次级前景色（B 站原样是纯黑 + 彩色图标） */
   color: var(--gm3-on-surface-variant) !important;
   --blie-ripple-z: -1;
   --blie-ripple-color: var(--gm3-primary);
   -webkit-tap-highlight-color: transparent;
-  /* B 站是 transition: all，会把下面这些覆盖拖成「先灰一下再变」 */
+  scale: 1;
   transition:
-    background-color 0.28s var(--gm3-ease-standard),
-    color 0.28s var(--gm3-ease-standard) !important;
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring) !important;
 }
 
-/* 4.3.1 悬停：轻柔 5% 状态层（图标的上浮在 §4.4） */
-html.bili-elite-space .nav-bar .nav-tab__item:hover {
-  background-color: color-mix(in srgb, var(--gm3-on-surface) 5%, transparent);
+html.bili-elite-space .nav-bar .nav-tab__item:hover:not(.active) {
+  background-color: var(--gm3-state-hover) !important;
+  color: var(--gm3-on-surface) !important;
 }
 
-/* 4.4 图标收口：B 站给每个 tab 的内联 color（绿 / 粉 / 橙 / 紫…）用 !important 压掉，
-   改成继承 tab 的前景色 —— 未选中次级色、选中主色。悬停上浮 2px、选中再高一点点。 */
+html.bili-elite-space .nav-bar .nav-tab__item:active {
+  scale: 0.96;
+}
+
 html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-icon {
   color: inherit !important;
-  transition:
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color var(--bili-dur-fast) var(--bili-ease);
 }
 
-html.bili-elite-space .nav-bar .nav-tab__item:hover .nav-tab__item-icon {
-  transform: translateY(-2px) scale(1.05);
-}
-
-/* 切到这一项时放一次「绽放」：先缩一下再弹过头，落在常驻的 -1.5px 上。
-   用 animation 而不是 transition，是因为切 tab 只改一次 class —— 过渡会从旧值滑过来，
-   而我们要的是「每次进来都重新绽放一次」。 */
-html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-icon {
-  transform: translateY(-1.5px) scale(1.06);
-  animation: blie-space-icon-bloom 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes blie-space-icon-bloom {
-  0% { transform: translateY(0) scale(0.92); }
-  55% { transform: translateY(-2.5px) scale(1.12); }
-  100% { transform: translateY(-1.5px) scale(1.06); }
-}
-
-/* 4.5 文字：字号 / 行高沿用 B 站（16px），只改色与字重 */
 html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-text {
   color: inherit !important;
+  font-size: 14px !important;
   font-weight: 500;
 }
 
-/* 4.5.1 计数徽标：升级成独立 GM3 计数胶囊（灰底灰字，选中转主色）。
-   以前是裸数字跟在文字后面，和「播放量 / 粉丝数」那排数字混在一起分不清层级。 */
 html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-num {
   padding: 1px 6px;
   border-radius: 999px;
@@ -339,14 +341,22 @@ html.bili-elite-space .nav-bar .nav-tab__item .nav-tab__item-num {
   font-size: 11px;
   font-weight: 500;
   transition:
-    background-color 260ms var(--gm3-ease-standard),
-    color 260ms var(--gm3-ease-standard);
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease);
 }
 
-/* 4.6 选中：主色 + 600（B 站原样是 700，压到 600 才和面板 / 搜索页一致） */
+/* 退化保证：滑块未挂上时用静态选中胶囊底色；挂上后透明交由 .blie-slide-pill 滑动 */
+html.bili-elite-space .nav-bar .nav-tab:not(.blie-slide-track) .nav-tab__item.active {
+  background-color: var(--gm3-secondary-container) !important;
+}
+
+html.bili-elite-space .nav-bar .nav-tab.blie-slide-track .nav-tab__item.active {
+  background-color: transparent !important;
+}
+
 html.bili-elite-space .nav-bar .nav-tab__item.active {
-  color: var(--gm3-primary) !important;
-  background-color: transparent;
+  color: var(--gm3-on-secondary-container) !important;
+  --blie-ripple-color: var(--gm3-on-secondary-container);
 }
 
 html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-text {
@@ -354,38 +364,8 @@ html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-text {
 }
 
 html.bili-elite-space .nav-bar .nav-tab__item.active .nav-tab__item-num {
-  background: color-mix(in srgb, var(--gm3-primary) 12%, transparent);
-  color: var(--gm3-primary);
-}
-
-/* 4.7 滑动指示条（spaceNav.ts 只写 --blie-ind-x 这一个居中 X 坐标）。
-   方案 C 的升级：整根底线 → 18px 的小圆点，压在底边上方 6px。
-   曲线用 cubic-bezier(0.22, 1, 0.36, 1)：指数减速、末尾不收力，**没有过冲回弹**。
-   `.is-init` 是首帧标记 —— 挂上去的那一帧不能滑（否则会从最左边飞过来）；
-   `.is-moving` 是「正在跨 tab 移动」：横向拉长到 1.75 倍，落位后 180ms 收回 ——
-   一条 18px 的短线横着飞过去几乎看不出动，拉伸一下才有「被甩过去」的手感。 */
-html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator {
-  position: absolute;
-  left: 0;
-  bottom: 6px;
-  z-index: 1;
-  width: 18px;
-  height: 4px;
-  border-radius: 999px;
-  background-color: var(--gm3-primary);
-  box-shadow: 0 1px 6px var(--gm3-primary-glow);
-  pointer-events: none;
-  transform-origin: center;
-  transform: translate3d(var(--blie-ind-x, 0px), 0, 0) scaleX(1);
-  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator.is-moving {
-  transform: translate3d(var(--blie-ind-x, 0px), 0, 0) scaleX(1.75);
-}
-
-html.bili-elite-space .nav-bar .nav-tab > .blie-space-nav-indicator.is-init {
-  transition: none;
+  background: color-mix(in srgb, var(--gm3-primary) 16%, transparent);
+  color: var(--gm3-on-secondary-container);
 }
 
 /* 4.8 右侧搜索框（搜索视频、动态）：外框升成 M3 胶囊，放大镜保持原版右置。
@@ -462,4 +442,1311 @@ html.bili-elite-space .nav-bar .nav-search .actions .search {
 html.bili-elite-space .nav-bar .nav-search:focus-within .actions .search {
   color: var(--gm3-primary);
   transform: scale(1.08) rotate(-8deg);
+}
+
+/* ---------- 5. 收藏页专项升级（favlist · GM3 毛玻璃 + 层级修复）----------
+   仅在 `html.bili-elite-space` 下生效，夜间模式自动跟随全站 `html.bili-elite-night`
+   统一开关与 `designTokens.css` 的 `--gm3-*` 令牌，无需额外增加夜间切换按钮。
+   选择器同时兼容补丁里预留的通用类名与 space.bilibili.com/favlist 实际 DOM：
+   侧栏项 `.favlist-aside .vui_sidebar-item`（激活态 `--active`）、
+   头部 `.favlist-info`、工具栏 `.fav-list-header`、卡片 `.fav-list-main .bili-video-card` /
+   `.bili-cover-card`、弹窗 `.vui_dialog--content`（带 `fav-collapse-modal-content` /
+   `fav-modify-modal-content`）。
+   1.3.0 v016：收藏页悬停没有视频预览，封面底部那条悬停进度条已移除（挪到实验室
+   「新版进度条」，见 progressBar.css）；同时补上头部卡片内边距与弹窗滚动条 / 底栏修复。 */
+
+/* 5.1 收藏夹头部信息卡片与毛玻璃质感 */
+html.bili-elite-space :is(.fav-info, .favlist-info, .fav-detail-header) {
+  border-radius: var(--gm3-radius-card, 16px) !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06);
+  transition:
+    background-color var(--bili-dur-base) var(--bili-ease),
+    border-color var(--bili-dur-base) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease);
+}
+
+/* 头部卡片有圆角与描边之后，封面叠层 / 右侧「批量操作 / 返回」不能再贴着卡片边缘：
+   原先 padding 只有底部 24px，按钮被圆角切掉一角、封面背后的两层小卡顶出卡片上沿。
+   补一圈内边距把它们收进圆角里（只补真实收藏页的 .favlist-info，不碰兼容选择器）。 */
+html.bili-elite-space .favlist-info {
+  box-sizing: border-box;
+  padding: 16px 20px 20px !important;
+}
+
+/* 5.2 修复筛选/搜索栏下拉菜单（「当前 / 全部收藏夹」）被下方视频卡片遮挡的层级问题 */
+html.bili-elite-space :is(.fav-list-header, .favlist-header, .fav-filters, .filter-content, .search-bar) {
+  position: relative;
+  z-index: 30;
+}
+
+html.bili-elite-space :is(.fav-list-header, .favlist-header, .fav-filters, .filter-content) :is(.be-dropdown-menu, .vui_popover, .vui_dropdown, [role="listbox"], [role="menu"]) {
+  z-index: 50 !important;
+  border-radius: 16px !important;
+  background: var(--gm3-surface-lowest) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: var(--gm3-shadow-pop) !important;
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-space :is(.fav-video-list, .fav-list-main .items, .space-favlist .bili-video-card) {
+  position: relative;
+  z-index: 10;
+}
+
+/* 5.3 左侧收藏夹列表项：M3 胶囊状态层 + 柔和涟漪配色 */
+html.bili-elite-space :is(.fav-item, .favlist-aside .vui_sidebar-item, .fav-sidenav .nav-item) {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px !important;
+  isolation: isolate;
+  --blie-ripple-color: var(--gm3-primary);
+  --blie-ripple-z: -1;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring);
+}
+
+html.bili-elite-space :is(.fav-item, .favlist-aside .vui_sidebar-item, .fav-sidenav .nav-item):active {
+  scale: 0.98;
+}
+
+html.bili-elite-space :is(.fav-item, .favlist-aside .vui_sidebar-item, .fav-sidenav .nav-item):hover:not(.active):not(.is-active):not(.cur):not(.vui_sidebar-item--active) {
+  background-color: var(--gm3-state-hover) !important;
+}
+
+html.bili-elite-space :is(.fav-item.cur, .fav-item.active, .favlist-aside .vui_sidebar-item.is-active, .favlist-aside .vui_sidebar-item.vui_sidebar-item--active, .fav-sidenav .nav-item.cur) {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  --blie-ripple-color: var(--gm3-on-secondary-container);
+  font-weight: 600;
+}
+
+/* 真实侧栏的图标 / 数量角标由 B 站单独上色（激活态是白字），继承胶囊前景色才不会在浅蓝底上看不清 */
+html.bili-elite-space :is(.fav-item.cur, .fav-item.active, .favlist-aside .vui_sidebar-item.is-active, .favlist-aside .vui_sidebar-item.vui_sidebar-item--active, .fav-sidenav .nav-item.cur) :is(.vui_icon, .vui_sidebar-item-right) {
+  color: inherit !important;
+}
+
+/* 5.4 视频卡片悬停抬升 + 封面微缩放
+   （收藏页悬停没有视频预览，原先这里那条封面底部进度条 1.3.0 v016 已移除，
+   彩色渐变进度条改由实验室「新版进度条」挂在真正有预览的卡片与播放器上） */
+html.bili-elite-space :is(.fav-list-main .bili-video-card, .fav-video-list .small-item) {
+  border-radius: 14px;
+  translate: 0 0;
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out),
+    border-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-space :is(.fav-list-main .bili-video-card, .fav-video-list .small-item):hover {
+  translate: 0 -3px;
+  box-shadow: 0 10px 24px -8px var(--gm3-primary-glow), 0 2px 8px -2px rgba(0, 0, 0, 0.08);
+}
+
+/* 封面微缩放（圆角 + 裁切，放大时不露出封面外的内容） */
+html.bili-elite-space :is(.fav-list-main .bili-cover-card, .fav-video-list .cover) {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px !important;
+}
+
+html.bili-elite-space :is(.fav-list-main .bili-cover-card img, .fav-video-list .cover img) {
+  scale: 1;
+  transition: scale 420ms var(--bili-ease-out);
+}
+
+html.bili-elite-space :is(.fav-list-main .bili-video-card:hover .bili-cover-card img, .fav-video-list .small-item:hover .cover img) {
+  scale: 1.045;
+}
+
+/* 5.5 收藏页二级弹窗（新建收藏夹 / 移动至 / 复制至 / 添加到收藏夹）GM3 适配 */
+html.bili-elite-space :is(.bili-dialog-m .bili-dialog-bomb, .vui_dialog .vui_dialog--content, .vui_dialog--content, .fav-collapse-modal-content, .fav-modify-modal-content, .collection-m-exp .content, .edit-media-list-dialog) {
+  border-radius: 28px !important;
+  background: var(--gm3-surface-container) !important;
+  color: var(--gm3-on-surface) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: var(--gm3-shadow-pop) !important;
+  overflow: hidden;
+}
+
+html.bili-elite-space :is(.bili-dialog-m, .vui_dialog--mask, .collection-m-exp) {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* 移动至 / 复制至弹窗的收藏夹列表：
+   - 列表项宽度比容器多出半像素（子项 323px / 容器 323px 的亚像素取整），默认会多出一条
+     横向滚动条；overflow-x: hidden 直接收掉，纵向滚动条也换成细圆角样式，不再是一整条白轨道。
+   - 底栏 .vui_dialog--footer 自带白底（--v_bg1），放在 M3 容器底色上像一块白补丁，改透明。 */
+html.bili-elite-space .modify-fav-wrapper {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--gm3-on-surface-variant, #5f6368) 45%, transparent) transparent;
+}
+
+html.bili-elite-space .modify-fav-wrapper::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html.bili-elite-space .modify-fav-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.bili-elite-space .modify-fav-wrapper::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gm3-on-surface-variant, #5f6368) 38%, transparent);
+}
+
+html.bili-elite-space .modify-fav-wrapper::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--gm3-on-surface-variant, #5f6368) 55%, transparent);
+}
+
+html.bili-elite-space :is(.vui_dialog--content, .fav-modify-modal-content, .fav-collapse-modal-content) .vui_dialog--footer {
+  background: transparent !important;
+}
+
+html.bili-elite-space :is(.bili-dialog-m, .vui_dialog, .vui_dialog--content, .fav-collapse-modal-content, .fav-modify-modal-content) :is(.submit-move, .btn-submit, .vui_button--blue) {
+  border-radius: 999px !important;
+  background: var(--gm3-primary-container) !important;
+  color: var(--gm3-on-primary-container) !important;
+  border: 0 !important;
+  font-weight: 600 !important;
+}
+
+/* 5.6 排序胶囊按下弹性反馈已合并至 §3 */
+
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-space :is(.fav-list-main .bili-video-card, .fav-video-list .small-item),
+  html.bili-elite-space :is(.fav-list-main .bili-cover-card img, .fav-video-list .cover img),
+  html.bili-elite-space .radio-filter__item {
+    transition: none !important;
+  }
+}
+
+/* ---------- 6. 空间页画布 / 头部横幅卡片 / 悬浮导航栏 / 换肤抽屉（1.3.0 v019）----------
+   v018 实测问题修复：
+   1. B 站个人空间原生 .header.space-header 从 y=0 起算（原生顶栏透明叠在头图上），
+      加上 margin-top: 12px 后被 64px 固定顶栏切掉上半截 → 改为 76px（64px 顶栏 + 12px 间距）；
+   2. m3HostTheme.css §1 把 --bg1 设为纯白 #FFFFFF，导致整页画布、副导航栏、主区全是纯白，
+      卡片与毛玻璃完全显不出来 → 在 html.bili-elite-space 下恢复 GM3 浅灰画布 --gm3-surface；
+   3. 头部横幅之前 max-width: 1280px 比下方内容窄一截 → 统一为同一套居中宽度变量 --blie-space-max。
+
+   **红线**：
+   - 不碰全局顶栏（#bili-elite-tb / .bili-header）；
+   - 不碰动态页中间面板 .space-dynamic__content；
+   - .header.space-header 本体不设 overflow: hidden（以免裁切「视角：我自己」下拉菜单）。 */
+
+html.bili-elite-space {
+  --blie-space-max: min(1380px, calc(100% - 48px));
+  --blie-space-topbar-offset: 76px;
+}
+
+/* 6.1 整页 GM3 画布（压过 m3HostTheme.css 的纯白 --bg1） */
+html.bili-elite-space,
+html.bili-elite-space body,
+html.bili-elite-space #app {
+  background-color: var(--gm3-surface) !important;
+}
+
+/* 背景层退让，让 GM3 画布与毛玻璃层次透出 */
+html.bili-elite-space .space-theme-bg {
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+/* 6.2 空间头部横幅卡片（位于 64px 顶栏下方，不被遮挡，与下方导航/内容等宽对齐） */
+/* 6.1.1 顶栏可读性兜底：头图下移 76px 后，原生透明顶栏的白色文字会压在浅灰画布上看不清。
+   仅补柔和毛玻璃浅底与深色文字（自绘顶栏 #bili-elite-tb 保持原样）。 */
+html.bili-elite-space .bili-header .bili-header__bar {
+  background-color: color-mix(in srgb, var(--gm3-surface-lowest) 88%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 -1px 0 var(--gm3-divider) !important;
+}
+
+html.bili-elite-space .bili-header .bili-header__bar :is(.left-entry__item-trigger, .right-entry__item:not(.right-upload-entry), .right-entry__item:not(.right-upload-entry) .trigger-text, .nav-search-btn) {
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-space .header.space-header {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: var(--blie-space-max) !important;
+  max-width: var(--blie-space-max) !important;
+  margin: var(--blie-space-topbar-offset) auto 12px !important;
+  border-radius: 24px !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  background-color: #1f2937 !important;
+  box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.22), 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+  animation: blie-space-card-in 260ms var(--bili-ease-out) backwards;
+  transition:
+    box-shadow var(--bili-dur-base) var(--bili-ease),
+    border-color var(--bili-dur-base) var(--bili-ease);
+}
+
+html.bili-elite-space .header.space-header:hover {
+  box-shadow: 0 14px 36px -12px rgba(15, 23, 42, 0.30), 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 关键修复：B 站 .toutu.header-toutu 原生是 z-index: -1，若不提升就会被卡片底色完全盖死。 */
+html.bili-elite-space .header.space-header .toutu.header-toutu {
+  z-index: 0 !important;
+  border-radius: 23px !important;
+  overflow: hidden;
+  opacity: 1 !important;
+}
+
+html.bili-elite-space .header.space-header .header-upinfo-bg-shadow {
+  z-index: 1 !important;
+  border-radius: 23px !important;
+  overflow: hidden;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.20) 52%, rgba(0, 0, 0, 0.34) 100%) !important;
+}
+
+html.bili-elite-space .header.space-header .upinfo.header-upinfo {
+  position: relative;
+  z-index: 2 !important;
+}
+
+/* 视角切换「视角：我自己」与「更换皮肤」按钮：Apple 毛玻璃胶囊 */
+html.bili-elite-space .header.space-header .operations :is(.view-switcher__trigger, .toutu-editor-trigger) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --blie-ripple-color: #ffffff;
+  --blie-ripple-z: -1;
+  border-radius: var(--gm3-radius-pill, 999px) !important;
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring) !important;
+}
+
+html.bili-elite-space .header.space-header .operations :is(.view-switcher__trigger, .toutu-editor-trigger):hover {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.52) !important;
+}
+
+html.bili-elite-space .header.space-header .operations :is(.view-switcher__trigger, .toutu-editor-trigger):active {
+  scale: 0.95;
+}
+
+html.bili-elite-space .header.space-header .operations .toutu-editor-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 6.3 副导航栏：改为悬浮毛玻璃圆角卡片，吸顶停在 64px 顶栏下方 */
+html.bili-elite-space .nav-bar.space-navbar {
+  position: sticky !important;
+  top: 12px !important;
+  z-index: 99;
+  box-sizing: border-box;
+  width: var(--blie-space-max) !important;
+  max-width: var(--blie-space-max) !important;
+  margin: 0 auto 16px !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 78%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 4px 20px -6px rgba(11, 87, 208, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* 内部 .nav-bar__main 去掉 B 站原先巨大的 140px 左右留白，贴合卡片圆角 */
+html.bili-elite-space .nav-bar.space-navbar .nav-bar__main {
+  padding-left: 20px !important;
+  padding-right: 24px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 6.4 主内容容器与头部/导航栏等宽对齐，透明底色让 GM3 画布呼吸 */
+html.bili-elite-space main.space-main {
+  box-sizing: border-box;
+  width: var(--blie-space-max) !important;
+  max-width: var(--blie-space-max) !important;
+  margin: 0 auto 40px !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  background: transparent !important;
+}
+
+/* 6.5 换肤抽屉（vui_drawer 挂在 body 末尾，无遮罩层） */
+html.bili-elite-space .vui_drawer-container .vui_drawer-content.toutu-content,
+html.bili-elite-space .vui_drawer-container .toutu-drawer-body-content {
+  border-radius: 24px 24px 0 0 !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 92%, transparent) !important;
+  color: var(--gm3-on-surface) !important;
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-top: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.16) !important;
+}
+
+html.bili-elite-space .toutu-editor__header .vui_tabs--nav-item {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--gm3-radius-pill, 999px);
+  color: var(--gm3-on-surface-variant);
+  isolation: isolate;
+  --blie-ripple-color: var(--gm3-primary);
+  --blie-ripple-z: -1;
+  transition:
+    color var(--bili-dur-fast) var(--bili-ease),
+    background-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-space .toutu-editor__header .vui_tabs--nav-item:hover {
+  background-color: var(--gm3-state-hover);
+}
+
+html.bili-elite-space .toutu-editor__header .vui_tabs--nav-item.vui_tabs--nav-item-active {
+  color: var(--gm3-primary) !important;
+  font-weight: 600;
+}
+
+html.bili-elite-space .toutu-editor__header .vui_tabs--nav-slider {
+  background-color: var(--gm3-primary) !important;
+  border-radius: 999px;
+  height: 3px !important;
+}
+
+html.bili-elite-space .toutu-editor__header .toutu-editor__header__badge {
+  border-radius: var(--gm3-radius-pill, 999px) !important;
+  font-weight: 600;
+}
+
+html.bili-elite-space .toutu-photo-list__item {
+  border-radius: 14px !important;
+  overflow: hidden;
+  background-color: var(--gm3-surface-low) !important;
+  border: 1.5px solid var(--gm3-outline-variant) !important;
+  contain: layout style;
+  translate: 0 0;
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out);
+}
+
+html.bili-elite-space .toutu-photo-list__item:hover {
+  translate: 0 -2px;
+  box-shadow: 0 8px 20px -8px var(--gm3-primary-glow), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+html.bili-elite-space .toutu-photo-list__item.selected {
+  border-color: var(--gm3-primary) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gm3-primary) 24%, transparent);
+}
+
+html.bili-elite-space .toutu-photo-list__item .toutu-photo-info-inner__right button {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--gm3-radius-pill, 999px) !important;
+  font-weight: 600;
+  isolation: isolate;
+  --blie-ripple-color: var(--gm3-primary);
+  --blie-ripple-z: -1;
+}
+
+/* ---------- 7. 主页与动态页右侧栏卡片统一（1.3.0 v019）----------
+   动态页 (.space-dynamic__right) 与主页 (.space-home .aside) 内部卡片类名完全一致：
+   .auth-section / .upload-section / .ann-section / .aside-card / .info-section / .game-section
+   **绝不触碰动态页中间面板 .space-dynamic__content**。 */
+
+html.bili-elite-space :is(.space-dynamic__right, .space-home .aside) :is(.auth-section, .upload-section, .ann-section, .aside-card, .info-section, .game-section) {
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+  contain: layout style;
+  transition:
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out),
+    background-color var(--bili-dur-base) var(--bili-ease);
+}
+
+html.bili-elite-space :is(.space-dynamic__right, .space-home .aside) :is(.auth-section, .upload-section, .ann-section, .aside-card, .info-section, .game-section):hover {
+  border-color: color-mix(in srgb, var(--gm3-primary) 28%, var(--gm3-outline-variant)) !important;
+  box-shadow: 0 8px 24px -8px var(--gm3-primary-glow), 0 2px 8px -2px rgba(0, 0, 0, 0.06) !important;
+}
+
+html.bili-elite-space :is(.space-dynamic__right, .space-home .aside) :is(.ann-section__header, .aside-card-header, .info-section__header, .game-section__header) {
+  border-bottom-color: var(--gm3-divider) !important;
+}
+
+/* 主页左侧内容区块（置顶视频 / 视频 / 收藏夹 / 追番等）同步卡片化 */
+html.bili-elite-space .route_home section.home-section {
+  border-radius: 20px !important;
+  padding: 20px 22px !important;
+  margin-bottom: 16px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* 空模块隐藏（1.3.0 v027）：代表作 / 合集和系列 等没有内容时，B 站用 v-show 把内层
+   `.section-wrap` 设成 `style="display: none;"`，外层 section 仍留在 DOM 里。卡片化之后
+   这层空壳只剩 42px 的空白圆角条（padding 20×2 + 1px 描边），这里整块藏掉。 */
+html.bili-elite-space .route_home .space-home .content > .home-section:has(> .section-wrap[style*="display: none"]) {
+  display: none !important;
+}
+
+/* ---------- 8. 合集和系列页（route_listsIndex · 1.3.0 v019）----------
+   注意：B 站源码真实拼写为 .contet-list / .contet-grid（少了 n）。 */
+
+html.bili-elite-space .route_listsIndex .lists-view-mode__action {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--gm3-radius-pill, 999px) !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  background-color: var(--gm3-surface-lowest) !important;
+  color: var(--gm3-on-surface-variant) !important;
+  isolation: isolate;
+  --blie-ripple-color: var(--gm3-primary);
+  --blie-ripple-z: -1;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    color var(--bili-dur-fast) var(--bili-ease),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    scale var(--bili-dur-fast) var(--bili-ease-spring);
+}
+
+html.bili-elite-space .route_listsIndex .lists-view-mode__action:hover {
+  background-color: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  border-color: transparent !important;
+}
+
+html.bili-elite-space .route_listsIndex .lists-view-mode__action:active {
+  scale: 0.94;
+}
+
+html.bili-elite-space .route_listsIndex .contet-list > .video-list {
+  border-radius: 20px !important;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  contain: layout style;
+}
+
+html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card {
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 92%, transparent);
+  border: 1px solid var(--gm3-outline-variant);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+  translate: 0 0;
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out);
+}
+
+html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card:hover {
+  translate: 0 -3px;
+  border-color: var(--gm3-primary);
+  box-shadow: 0 12px 26px -8px var(--gm3-primary-glow), 0 4px 10px -2px rgba(0, 0, 0, 0.05);
+}
+
+html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card__cover {
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card__cover img {
+  scale: 1;
+  transition: scale 420ms var(--bili-ease-out);
+}
+
+html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card:hover .bili-video-card__cover img {
+  scale: 1.045;
+}
+
+html.bili-elite-space .route_listsIndex .contet-grid .video-list-card {
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 88%, transparent);
+  border: 1px solid var(--gm3-outline-variant);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+  translate: 0 0;
+  contain: layout style;
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out);
+}
+
+html.bili-elite-space .route_listsIndex .contet-grid .video-list-card:hover {
+  translate: 0 -3px;
+  border-color: var(--gm3-primary);
+  box-shadow: 0 12px 26px -8px var(--gm3-primary-glow), 0 4px 10px -2px rgba(0, 0, 0, 0.05);
+}
+
+html.bili-elite-space .route_listsIndex .contet-grid .video-list-card__play {
+  border-radius: var(--gm3-radius-pill, 999px) !important;
+  background-color: rgba(255, 255, 255, 0.24) !important;
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+}
+
+/* ---------- 9. 投稿 / 收藏 / 追番追剧 / 设置 子页容器与卡片（1.3.0 v019）---------- */
+
+/* 投稿页：外层内容面板与每张视频卡均变为 GM3 卡片 */
+html.bili-elite-space .route_uploadVideo .upload-content {
+  box-sizing: border-box;
+  padding: 20px 22px;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html.bili-elite-space .route_uploadVideo .upload-content .video-list.grid-mode {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+}
+
+@media (max-width: 1200px) {
+  html.bili-elite-space .route_uploadVideo .upload-content .video-list.grid-mode {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+html.bili-elite-space .route_uploadVideo .upload-content .video-list .bili-video-card {
+  box-sizing: border-box;
+  padding: 10px !important;
+  border-radius: 16px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 92%, transparent);
+  border: 1px solid var(--gm3-outline-variant);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+  translate: 0 0;
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out);
+}
+
+html.bili-elite-space .route_uploadVideo .upload-content .video-list .bili-video-card:hover {
+  translate: 0 -3px;
+  border-color: var(--gm3-primary);
+  box-shadow: 0 12px 26px -8px var(--gm3-primary-glow), 0 4px 10px -2px rgba(0, 0, 0, 0.05);
+}
+
+html.bili-elite-space .route_uploadVideo .upload-content .video-list .bili-cover-card {
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+/* 收藏页：侧边栏与视频网格容器补齐毛玻璃圆角卡片感 */
+html.bili-elite-space .route_favlist .favlist-aside {
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html.bili-elite-space .route_favlist .fav-list-main .bili-video-card {
+  box-sizing: border-box;
+  padding: 8px;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 92%, transparent);
+  border: 1px solid var(--gm3-outline-variant);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+}
+
+html.bili-elite-space .route_favlist .fav-list-main .bili-video-card:hover {
+  border-color: var(--gm3-primary);
+}
+
+/* 追番追剧：内容面板与番剧条目卡片 */
+html.bili-elite-space .route_bangumi .bangumi-content {
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 82%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html.bili-elite-space .route_bangumi .bangumi-content .bangumi-list {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+}
+
+@media (min-width: 1560px) {
+  html.bili-elite-space .route_bangumi .bangumi-content .bangumi-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+html.bili-elite-space .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item) {
+  box-sizing: border-box;
+  padding: 12px 14px !important;
+  gap: 14px !important;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 90%, transparent);
+  border: 1px solid var(--gm3-outline-variant);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+  transition:
+    translate var(--bili-dur-base) var(--bili-ease-out),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    box-shadow var(--bili-dur-base) var(--bili-ease-out);
+}
+
+/* 追番卡片右上角「⋮」按钮收进内边距里并改为圆形悬停态，弹层改 GM3 圆角阴影 */
+html.bili-elite-space .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item) :is(.bangumi-item__more, .opt-btn, .vui_popover-trigger) {
+  border-radius: 999px !important;
+  margin-top: 2px;
+  margin-right: 2px;
+}
+
+html.bili-elite-space .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item) :is(.vui_popover-content, .be-dropdown-menu) {
+  border-radius: 16px !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: var(--gm3-shadow-pop) !important;
+  padding: 6px !important;
+}
+
+html.bili-elite-space .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item):hover {
+  translate: 0 -2px;
+  border-color: var(--gm3-primary);
+  box-shadow: 0 8px 20px -8px var(--gm3-primary-glow), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+/* 设置页（1.3.0 v026：按真实 DOM 重写，对齐 demo 设置页）
+   真实 DOM（线上 Settings chunk 实测，2026-12）：
+     main.space-main.route_settings > div.space-settings
+       div.section.switch-wrap  > .title + .privacy > 3 × .switches（三列）> .switch-item
+         .switch-item > .wrap > .left > span.text / .right > .bar_wrap > .vui_switch--switch
+           > input.vui_switch-input + .vui_switch-core > .vui_switch-core__button
+       div.section.order-wrap   > .title-wrap（.title + button.vui_button.reset）+ .column
+         > 2 × .order-main.drag-bar > .draggable > .order-bar-wrap > 文本 + 图标
+       div.section.tags-wrap    > .title + .content > .tag / .add（input + .clear-tag + .text-wrap）
+   旧版选择器（.switch-main / .vui_switch / .vui_switch--cursor / .order-title）在真实页面上一个都命中不到，
+   所以开关仍是原生 32×20、列布局也塌了。这里全部换成真实类名。 */
+
+html.bili-elite-space .route_settings .space-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px !important;
+  padding-bottom: 40px;
+}
+
+/* 三大模块卡片：24px 圆角 + 78% 毛玻璃 + 柔和投影（对齐 demo .g-glass rounded-3xl p-6） */
+html.bili-elite-space .route_settings .space-settings > .section {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 24px !important;
+  border-radius: 24px !important;
+  background: color-mix(in srgb, var(--gm3-surface-lowest) 78%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--gm3-outline-variant) !important;
+  box-shadow: 0 2px 16px -4px rgba(11, 87, 208, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+}
+
+html.bili-elite-space .route_settings .space-settings .section .title {
+  margin: 0 0 16px !important;
+  padding: 0 !important;
+  font-size: 16px !important;
+  line-height: 24px !important;
+  font-weight: 700 !important;
+  color: var(--gm3-on-surface) !important;
+}
+
+/* ---------- 隐私设置：三列等宽（每列一个 .switches）---------- */
+html.bili-elite-space .route_settings .switch-wrap .privacy {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  column-gap: 40px !important;
+  row-gap: 4px !important;
+  width: 100% !important;
+}
+
+/* 真实 DOM 里三列是三个 .switches 容器（按列分组），而 demo 是扁平 15 项按行排成 3 列。
+   用 display:contents 拆掉列容器的盒子，让所有 .switch-item 直接参与 .privacy 的三列网格，
+   顺序与 demo 一致（收藏 / 追番追剧 / 最近投币 …），DOM 不动、B 站的状态绑定照旧。 */
+html.bili-elite-space .route_settings .switch-wrap .privacy > .switches {
+  display: contents !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .switch-item {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .switch-item .wrap {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 10px 0 !important;
+  border-bottom: 1px solid var(--gm3-divider) !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .switch-item .wrap .left {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .switch-item .wrap .left .text {
+  display: block !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  font-weight: 500 !important;
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .switch-item .wrap .right {
+  flex: 0 0 auto !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .switch-item .wrap .right .bar_wrap {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+@media (max-width: 1279px) {
+  html.bili-elite-space .route_settings .switch-wrap .privacy {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 767px) {
+  html.bili-elite-space .route_settings .switch-wrap .privacy {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* ---------- 开关：真实类名 .vui_switch--switch / .vui_switch-core / __button ---------- */
+html.bili-elite-space .route_settings .switch-wrap .vui_switch--switch {
+  display: inline-flex !important;
+  align-items: center !important;
+  width: 44px !important;
+  height: 24px !important;
+  min-width: 44px !important;
+  margin: 0 !important;
+  position: relative !important;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .vui_switch-core {
+  box-sizing: border-box !important;
+  width: 44px !important;
+  height: 24px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  background-color: var(--gm3-surface-variant) !important;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    border-color var(--bili-dur-fast) var(--bili-ease) !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .vui_switch--switch.is-checked .vui_switch-core {
+  background-color: var(--gm3-primary) !important;
+  border-color: var(--gm3-primary) !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .vui_switch-core__button {
+  top: 50% !important;
+  left: 3px !important;
+  margin: 0 !important;
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 999px !important;
+  background-color: var(--gm3-on-surface-muted) !important;
+  box-shadow: none !important;
+  transform: translateY(-50%) !important;
+  transition:
+    left 240ms var(--bili-ease-spring),
+    transform 240ms var(--bili-ease-spring),
+    background-color var(--bili-dur-fast) ease !important;
+}
+
+html.bili-elite-space .route_settings .switch-wrap .vui_switch--switch.is-checked .vui_switch-core__button {
+  left: 25px !important;
+  margin-left: 0 !important;
+  background-color: var(--gm3-on-primary, #FFFFFF) !important;
+  transform: translateY(-50%) !important;
+}
+
+/* 组件自带的已选 / 未选文案层（这里没传插槽，是空节点），隐藏掉免得多出布局 */
+html.bili-elite-space .route_settings .switch-wrap :is(.vui_switch__checked, .vui_switch__unchecked) {
+  display: none !important;
+}
+
+/* ---------- 排序设置：两列胶囊卡片（对齐 demo grid-cols-2 gap-3 max-w-2xl） ---------- */
+html.bili-elite-space .route_settings .order-wrap {
+  width: 100% !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .title-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  margin: 0 0 16px !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .title-wrap .title {
+  margin: 0 !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .title-wrap .reset {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 28px !important;
+  padding: 0 14px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  background: transparent !important;
+  color: var(--gm3-on-surface) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  transition: background-color var(--bili-dur-fast) var(--bili-ease) !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .title-wrap .reset:hover {
+  background: var(--gm3-state-hover) !important;
+  color: var(--gm3-on-surface) !important;
+  border-color: var(--gm3-outline-variant) !important;
+}
+
+/* 两个 .drag-bar 拆成透明容器（display:contents），让 13 个 .draggable 统一排进两列网格；
+   DOM 不动，HTML5 拖拽（onDragstart / onDrop 按组内下标交换）照旧工作。 */
+html.bili-elite-space .route_settings .order-wrap .column {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  align-items: start !important;
+  width: 100% !important;
+  max-width: 672px !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column > .drag-bar {
+  display: contents !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable {
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  background-color: var(--gm3-surface-low) !important;
+  box-shadow: none !important;
+  cursor: grab;
+  transition:
+    background-color var(--bili-dur-fast) var(--bili-ease),
+    border-color var(--bili-dur-fast) var(--bili-ease),
+    translate var(--bili-dur-fast) var(--bili-ease-out) !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable:active {
+  cursor: grabbing;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable .order-bar-wrap {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable .order-bar-wrap-text {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  font-weight: 500 !important;
+  color: var(--gm3-on-surface) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable .order-bar-wrap-icon {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  color: var(--gm3-on-surface-muted) !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable .order-bar-wrap-icon :is(i, .vui_icon) {
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable:hover {
+  background-color: var(--gm3-surface-container) !important;
+  border-color: color-mix(in srgb, var(--gm3-primary) 28%, var(--gm3-outline-variant)) !important;
+  translate: 0 -1px;
+}
+
+/* 压过原生「悬停整行变 B 站蓝 + 文字变白」 */
+html.bili-elite-space .route_settings .order-wrap .column .draggable:hover .order-bar-wrap {
+  background-color: transparent !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable:hover .order-bar-wrap-text {
+  color: var(--gm3-on-surface) !important;
+}
+
+html.bili-elite-space .route_settings .order-wrap .column .draggable:hover .order-bar-wrap-icon {
+  color: var(--gm3-on-surface-muted) !important;
+}
+
+/* ---------- 个人标签：胶囊 chip + 胶囊输入框 + 主色容器「新增」按钮 ---------- */
+html.bili-elite-space .route_settings .tags-wrap {
+  width: 100% !important;
+  padding-bottom: 0 !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .title {
+  margin-bottom: 12px !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 26px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: var(--gm3-secondary-container) !important;
+  color: var(--gm3-on-secondary-container) !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag .tag-icon {
+  display: none !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag .text {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  font-weight: 500 !important;
+  color: inherit !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag :is(i, .vui_icon) {
+  margin: 0 !important;
+  font-size: 14px !important;
+  line-height: 1 !important;
+  color: inherit !important;
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity var(--bili-dur-fast) var(--bili-ease) !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag:hover :is(i, .vui_icon) {
+  opacity: 1;
+  color: inherit !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag:hover {
+  border-color: transparent !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .tag:hover .text {
+  color: inherit !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 26px !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add input {
+  box-sizing: border-box !important;
+  width: 112px !important;
+  height: 26px !important;
+  padding: 0 26px 0 12px !important;
+  border: 1px solid var(--gm3-outline-variant) !important;
+  border-radius: 999px !important;
+  background: var(--gm3-surface-lowest) !important;
+  color: var(--gm3-on-surface) !important;
+  font-size: 12px !important;
+  outline: none !important;
+  transition: border-color var(--bili-dur-fast) var(--bili-ease) !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add input:hover,
+html.bili-elite-space .route_settings .tags-wrap .content .add input:focus {
+  border-color: var(--gm3-primary) !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add .clear-tag {
+  position: absolute !important;
+  top: 50% !important;
+  right: 58px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  transform: translateY(-50%);
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add .clear-tag :is(i, .vui_icon) {
+  font-size: 14px !important;
+  line-height: 1 !important;
+  color: var(--gm3-on-surface-muted) !important;
+  cursor: pointer;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add .text-wrap {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  padding: 0 12px !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: var(--gm3-primary-container) !important;
+  transition: filter var(--bili-dur-fast) var(--bili-ease) !important;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add .text-wrap:hover {
+  border-color: transparent !important;
+  filter: brightness(0.97);
+}
+
+/* demo 里这颗按钮是圆形「＋」；真实按钮文案是「新增」，视觉上换成同款加号（文案仍在 DOM 里） */
+html.bili-elite-space .route_settings .tags-wrap .content .add .text-wrap .text {
+  width: auto !important;
+  font-size: 0 !important;
+  line-height: 1 !important;
+  font-weight: 500 !important;
+  color: var(--gm3-on-primary-container) !important;
+  cursor: pointer;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add .text-wrap .text::after {
+  content: '＋';
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 500;
+}
+
+html.bili-elite-space .route_settings .tags-wrap .content .add .text-wrap .text:hover {
+  color: var(--gm3-on-primary-container) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-space .header.space-header,
+  html.bili-elite-space .header.space-header .operations :is(.view-switcher__trigger, .toutu-editor-trigger),
+  html.bili-elite-space .toutu-photo-list__item,
+  html.bili-elite-space :is(.space-dynamic__right, .space-home .aside) :is(.auth-section, .upload-section, .ann-section, .aside-card, .info-section, .game-section),
+  html.bili-elite-space .route_listsIndex .lists-view-mode__action,
+  html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card,
+  html.bili-elite-space .route_listsIndex .video-list__content .bili-video-card__cover img,
+  html.bili-elite-space .route_listsIndex .contet-grid .video-list-card,
+  html.bili-elite-space .route_uploadVideo .upload-content .video-list .bili-video-card,
+  html.bili-elite-space .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item),
+  html.bili-elite-space .route_settings .switch-wrap :is(.vui_switch-core, .vui_switch-core__button),
+  html.bili-elite-space .route_settings .order-wrap .column .draggable,
+  html.bili-elite-space .route_settings .order-wrap .title-wrap .reset,
+  html.bili-elite-space .route_settings .tags-wrap .content .tag :is(i, .vui_icon),
+  html.bili-elite-space .route_settings .tags-wrap .content .add input {
+    transition: none !important;
+  }
+}
+
+/* ---------- 10. 空间页首帧即播入场与按压动效（1.3.0 v023 纯 CSS 零闪烁）---------- */
+@keyframes blie-space-card-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes blie-dock-btn-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+/* 悬浮 dock 栏本身不延迟淡入，避免把子按钮的级联展开动画挡在 opacity: 0 后面 */
+html.bili-elite-space .nav-bar.space-navbar {
+  animation: none;
+}
+
+/* 关键修复（v024）：绝不在 .nav-tab__item 本体上做 translate/scale 动画！
+   slidingPill.ts 首帧会读 active.getBoundingClientRect()，若本体正在向下位移 6px，
+   蓝色滑块就会被锁定在偏下位置。改为动画内层元素，本体盒模型保持零偏移。 */
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item {
+  animation: none !important;
+}
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item > * {
+  animation: blie-dock-btn-in 260ms var(--bili-ease-spring) backwards;
+}
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(1) > * { animation-delay: 0ms; }
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(2) > * { animation-delay: 24ms; }
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(3) > * { animation-delay: 48ms; }
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(4) > * { animation-delay: 72ms; }
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(5) > * { animation-delay: 96ms; }
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(6) > * { animation-delay: 120ms; }
+html.bili-elite-space .nav-bar.space-navbar .nav-tab__item:nth-of-type(7) > * { animation-delay: 144ms; }
+
+/* 卡片首帧级联入场：纯 CSS 在首次绘制前生效，彻底根除「先全部显示出来再闪一下播动画」 */
+html.bili-elite-space :is(
+  .route_home section.home-section .bili-video-card,
+  .route_uploadVideo .upload-content .video-list .bili-video-card,
+  .route_favlist .fav-list-main .bili-video-card,
+  .route_listsIndex .video-list__content .bili-video-card,
+  .route_listsIndex .contet-grid .video-list-card,
+  .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)
+) {
+  animation: blie-motion-stagger-in var(--bili-dur-base) var(--bili-ease-out) both;
+}
+
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(1) { animation-delay: 0ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(2) { animation-delay: 16ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(3) { animation-delay: 32ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(4) { animation-delay: 48ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(5) { animation-delay: 64ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(6) { animation-delay: 80ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(7) { animation-delay: 96ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(8) { animation-delay: 112ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(9) { animation-delay: 128ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(10) { animation-delay: 144ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(11) { animation-delay: 160ms; }
+html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)):nth-child(n+12) { animation-delay: 176ms; }
+
+/* 设置页与列表容器本身只做轻量无延迟入场（不再阻塞子卡片） */
+html.bili-elite-space :is(.route_listsIndex .contet-list > .video-list, .route_favlist .favlist-aside, .route_settings .space-settings > div) {
+  animation: blie-space-card-in 240ms var(--bili-ease-out) both;
+}
+
+html.bili-elite-space :is(.upload-section-jumper > a, .upload-section-creative__item, .vui_pagenation--btn-num, .be-pager-item) {
+  scale: 1;
+  transition: scale var(--bili-dur-fast) var(--bili-ease-spring), background-color var(--bili-dur-fast) var(--bili-ease);
+}
+
+html.bili-elite-space :is(.upload-section-jumper > a, .upload-section-creative__item, .vui_pagenation--btn-num, .be-pager-item):active {
+  scale: 0.95;
+}
+
+/* 侧栏吸顶避开 top: 12px 的 64px 悬浮 dock（12 + 64 + 14 = 90px） */
+/* 侧栏吸顶位置统一（1.3.0 v027）：dock 吸顶 top:12 + 高 66 = 底边 78。
+   原生 `.space-upload .upload-sidenav[data-v-…]` 是 top:80（特异性比这条高，会压掉 90），
+   动态页 `.space-dynamic__left` 是 top:80、被我们写成 90 —— 结果投稿距 dock 2px、动态 12px。
+   两边折中统一成 85px（距 dock 7px），必须带 !important 才能压过投稿页那条带作用域属性的原生规则。 */
+html.bili-elite-space :is(.space-dynamic__left, .upload-sidenav, .subscribe-sidebar, .favlist-aside) {
+  position: sticky;
+  top: 85px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.bili-elite-space .header.space-header,
+  html.bili-elite-space .nav-bar.space-navbar .nav-tab__item > *,
+  html.bili-elite-space :is(.route_home section.home-section .bili-video-card, .route_uploadVideo .upload-content .video-list .bili-video-card, .route_favlist .fav-list-main .bili-video-card, .route_listsIndex .video-list__content .bili-video-card, .route_listsIndex .contet-grid .video-list-card, .route_bangumi .bangumi-content :is(.bangumi-item, .pgc-space-follow-item)),
+  html.bili-elite-space :is(.route_listsIndex .contet-list > .video-list, .route_favlist .favlist-aside, .route_settings .space-settings > div) {
+    animation: none !important;
+  }
+  html.bili-elite-space :is(.upload-section-jumper > a, .upload-section-creative__item, .vui_pagenation--btn-num, .be-pager-item) {
+    transition: none !important;
+  }
 }

@@ -237,6 +237,12 @@ export const FEATURES = [
   { key: 'dynamicFloatVideo', label: '动态里的视频也悬浮打开', default: true, group: '实验室',
     under: 'dynamicFloatBeta',
     hint: '点动态里的视频卡时，在同一个悬浮窗里打开播放页（去掉右栏推荐）' },
+  // 新版进度条（1.3.0 v016）：把原收藏页卡片上那条彩色渐变进度条挪到
+  // 首页 / 搜索页 / 播放页右栏视频卡的悬停预览底部，并把播放器主进度条的已播放段
+  // 换成同一套渐变。收藏页悬停没有预览，进度条已从收藏页移除（spaceOptimize.css §5.4）。
+  // 属于观感实验项，默认关闭；实现见 progressBar.ts / progressBar.css。
+  { key: 'newProgressBar', label: '新版进度条', default: false, group: '实验室',
+    hint: '首页、搜索页与播放页视频卡的悬停预览显示彩色渐变进度条，播放器进度条同步换色' },
   // 1.2.6 v046：「旧版关注三连」删掉 —— 播放页的关注键与三连**本来就该是黑白那套**
   // （用户单独设计的主题，不跟 M3 走），m3HostTheme.css 里改它们颜色的两段已移除，
   // 所以这个「让它们退回原样」的开关再留着就是个空开关。

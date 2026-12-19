@@ -104,6 +104,7 @@
 | 浮动键胶囊化 | `fabCapsule` | 全站 | `floatingButtons.ts` | `floatingButtons.css` |
 | 动态悬浮打开beta | `dynamicFloatBeta` | 动态页 `t.bilibili.com` | `dynamicOverlay.ts` | `dynamicOverlay.css` |
 | └ 动态里的视频也悬浮打开 | `dynamicFloatVideo` | 同上 | `dynamicOverlay.ts` + `videoBeta.ts`（嵌入模式） | `dynamicOverlay.css` + `videoBeta.css`「嵌入模式」段 |
+| 新版进度条 | `newProgressBar` | 首页 / 搜索页 / 播放页 | `progressBar.ts`（根类开关 + 样式注入） | `progressBar.css`（悬停预览渐变条 + 播放器进度条渐变） |
 
 ### 常开（面板里没有开关）
 
@@ -188,6 +189,7 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 | `dynamicOpusLayout.ts` | 悬浮窗内详情页的分栏（够宽才开） |
 | `opusDetailM3.ts` | 动态详情页 M3（评论标签栏数字胶囊 + 滑动指示条 + 涟漪）；注入 `opusDetailM3.css` |
 | `labFeatures.ts` | 页面级纯 CSS 功能：夜间模式（`setNightMode`）；注入 `night.css` |
+| `progressBar.ts` | 实验室「新版进度条」：按开关切根类 `bili-elite-new-progress` 并注入 `progressBar.css`（视频卡悬停预览渐变条 + 播放器进度条渐变） |
 | `adBlock.ts` | 广告卡屏蔽；注入 `adBlock.css` |
 | `cdnBoost.ts` | 节点测速：面板侧读写工具 + 手动选节点（选择只对当前视频生效；测速在 `guard.js`） |
 | `designTokens.ts` | 设计 token + 「减少动态效果」降级；注入 `designTokens.css` |
@@ -262,7 +264,8 @@ scripts/                    prepare / manifest / pack-edge / pack-source / zip
 其余样式表都是一件事一个文件，看名字即可：`designTokens.css`（动效 / 圆角 token）、`adBlock.css`、
 `homeOptimize.css`（首页）、`searchOptimize.css`（搜索页：栅格 / 排序栏按钮 / 分类标签栏）、
 `spaceOptimize.css`（空间页：§4 副导航栏 / 侧边分类 / 排序按钮）、`dynamicOverlay.css`、`floatingButtons.css`、`quickWheel.css`、
-`panelButton.css`（只放 ⚙ 按钮，面板 CSS 要等第一次打开才注入）、`ripple.css`（涟漪节点，全仓库唯一一份，由 `installRipple` 注入）。
+`panelButton.css`（只放 ⚙ 按钮，面板 CSS 要等第一次打开才注入）、`ripple.css`（涟漪节点，全仓库唯一一份，由 `installRipple` 注入）、
+`progressBar.css`（实验室新版进度条，只在开关打开时注入，规则都挂在 `html.bili-elite-new-progress` 下）。
 
 ---
 

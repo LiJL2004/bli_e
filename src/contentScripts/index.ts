@@ -26,6 +26,7 @@ import { setupOpusDetailM3 } from './modules/opusDetailM3'
 import { bootstrapPanelHotkeyConfig } from './modules/panelHotkeyConfig'
 import { bootstrapPanelScaleConfig } from './modules/panelScaleConfig'
 import { bootstrapPreloadConfig } from './modules/preloadConfig'
+import { setupProgressBar } from './modules/progressBar'
 import { setupQuickKeys } from './modules/quickKeys'
 import { bootstrapQuickKeysConfig } from './modules/quickKeysConfig'
 import { setupQuickWheel } from './modules/quickWheel'
@@ -239,6 +240,9 @@ if (IS_TOP) {
   // 页面级样式（夜间模式）同样要早注入：
   // 夜间模式晚一步挂类，用户就会先看到一帧亮色顶栏
   setupLabFeatures()
+
+  // 实验室「新版进度条」：根类切在 <html> 上，样式只在第一次打开开关时注入
+  setupProgressBar()
 }
 
 /**

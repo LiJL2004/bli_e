@@ -1,0 +1,47 @@
+/**
+ * 实验室 · 新版进度条（1.3.0 v016）
+ *
+ * 原先那条彩色渐变进度条只挂在个人空间收藏页的卡片上，但收藏页悬停并没有视频预览，
+ * 进度条只是空扫一遍。这里把它挪到真正有「进度」含义的地方：
+ *   1. 首页 / 搜索页 / 播放页右栏视频卡的悬停预览（B 站往卡片里塞的迷你播放器）；
+ *   2. 播放器主进度条（已播放部分换成同一套渐变）。
+ *
+ * 全部规则挂在 `html.bili-elite-new-progress` 下，由 progressBar.ts 跟着实验室开关
+ * 「新版进度条」切类；关掉时一个字节都不改。夜间模式不需要单独适配 —— 渐变取的是
+ * designTokens 里的 --gm3-primary / --g-green / --g-yellow。
+ */
+
+/* 悬停预览容器：首页 / 搜索页是 .v-inline-player，播放页右栏是 .v-recommend-inline-player。
+   两者都是绝对定位、铺满封面、自带圆角与 overflow: hidden，所以进度条直接画在
+   它们底边的伪元素上，圆角会被容器自然裁好。`.visible` 去掉时伪元素消失。
+   进度值由 progressBar.ts 每帧把预览视频的 currentTime / duration 写进
+   --blie-hover-progress（0~1），这里只负责按比例缩放，不再自己匀速扫。 */
+html.bili-elite-new-progress :is(.v-inline-player.visible, .v-recommend-inline-player.visible)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3.5px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--gm3-primary), var(--g-green, #34A853), var(--g-yellow, #FBBC05));
+  transform-origin: left center;
+  transform: scaleX(var(--blie-hover-progress, 0));
+}
+
+/* 播放器主进度条：已播放段是 transform: scaleX() 驱动的，直接换背景为同一套渐变，
+   轨道 / 缓冲条一起改成圆角胶囊，避免只改一半显得割裂。 */
+html.bili-elite-new-progress .bpx-player-progress-schedule {
+  border-radius: 999px !important;
+}
+
+html.bili-elite-new-progress .bpx-player-progress-schedule-buffer {
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.32) !important;
+}
+
+html.bili-elite-new-progress .bpx-player-progress-schedule-current {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gm3-primary), var(--g-green, #34A853), var(--g-yellow, #FBBC05)) !important;
+}

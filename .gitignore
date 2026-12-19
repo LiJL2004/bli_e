@@ -37,3 +37,15 @@ check-env.d.ts
 # 编辑残留（UNC 路径上改文件只能「改名 + 重建」，偶尔会留下 .tmpold / .new）
 *.tmpold*
 *.new*
+
+# 本地临时工作目录与回收站（之前误跟踪过，2026-12-19 起移出索引）
+Temp/
+_bli_e_trash/
+
+# Windows 下载标记（NTFS 备用数据流，Git Bash 下显示为 U+F03A 加 Zone.Identifier）
+*Zone.Identifier
+
+# 内部交接文档与 UI 任务书（含 B 站 DOM 细节，不进版本库）
+00-交接说明.md
+*-BRIEF.md
+new files/
