@@ -500,7 +500,18 @@ function sync() {
   preloadDirty = false
 }
 
+let ghostRaf = 0
 function schedule() {
+  // 首屏空档补位不等 200ms 防抖：栅格已出现但原生哨兵还没插进来时，下一帧立即补满视口
+  if (!ghostRaf) {
+    const grid = document.querySelector('.container.is-version8')
+    if (grid && !grid.querySelector(':scope > .load-more-anchor') && !grid.querySelector(':scope > .bili-elite-ghost-fill')) {
+      ghostRaf = requestAnimationFrame(() => {
+        ghostRaf = 0
+        syncGhostFill()
+      })
+    }
+  }
   if (timer !== null) return
   timer = window.setTimeout(() => {
     timer = null
@@ -1003,7 +1014,10 @@ function syncPreloadAnchor(force = false) {
 }
 function startKeepAlive() {
   if (keepAliveTimer !== null) return
-  keepAliveTimer = window.setInterval(nudgePreload, 800)
+  keepAliveTimer = window.setInterval(() => {
+    if (document.hidden) return
+    nudgePreload()
+  }, 800)
 }
 
 function stopKeepAlive() {

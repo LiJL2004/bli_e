@@ -446,6 +446,259 @@ function watchAddGroup(body: HTMLElement): () => void {
   }
 }
 
+/**
+ * 把「稿件举报」和「记笔记」集成进「⋮」悬停菜单。
+ *
+ * 原生 Vue 节点留在 `.video-toolbar-right` 原位（不移动、不拆 DOM，避免破坏 Vue patch
+ * 以及影响挂载在记笔记按钮内部的 `.note-pc` 面板），只由 CSS 把外层按钮收成 0×0；
+ * 这里往「⋮」浮层列表里补两个样式对齐 `.dropdown-item` 的代理条目，点击时转发 `.click()`
+ * 给对应的原生触发元素，保证原生弹窗与记笔记面板都能正常唤起。
+ */
+const MORE_PROXY_CLASS = 'blie-more-proxy-item'
+/** 兜底图标 = B 站原生工具栏图标（24 viewBox、currentColor 实心填充）。以前是细线描边 SVG，
+ *  塞进 20×20 里比「用手机看 / 稍后再看」的实心图标视觉上小一圈、也细一档。 */
+const MORE_PROXY_NOTE_SVG = '<svg class="video-toolbar-item-icon" width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M6.75 10C6.75 9.58579 7.08579 9.25 7.5 9.25H16.5C16.9142 9.25 17.25 9.58579 17.25 10C17.25 10.4142 16.9142 10.75 16.5 10.75H7.5C7.08579 10.75 6.75 10.4142 6.75 10Z"></path> <path fill-rule="evenodd" clip-rule="evenodd" d="M6.75 14C6.75 13.5858 7.08579 13.25 7.5 13.25H13C13.4142 13.25 13.75 13.5858 13.75 14C13.75 14.4142 13.4142 14.75 13 14.75H7.5C7.08579 14.75 6.75 14.4142 6.75 14Z"></path> <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5.25C9.48998 5.25 7.29811 5.3777 5.75109 5.50315C4.79223 5.58091 4.05407 6.31053 3.96899 7.25687C3.85555 8.51874 3.75 10.1822 3.75 12C3.75 13.8178 3.85555 15.4813 3.96899 16.7431C4.05408 17.6895 4.79214 18.4191 5.75095 18.4968C7.17292 18.6122 9.14013 18.7294 11.3987 18.7476C11.951 18.752 12.3951 19.2033 12.3906 19.7556C12.3862 20.3079 11.9349 20.752 11.3826 20.7475C9.06584 20.7289 7.04905 20.6087 5.58929 20.4903C3.67182 20.3348 2.15034 18.8499 1.97703 16.9222C1.8597 15.6172 1.75 13.892 1.75 12C1.75 10.108 1.8597 8.38283 1.97703 7.07779C2.15034 5.15 3.67203 3.66518 5.58944 3.50969C7.17721 3.38094 9.42438 3.25 12 3.25C14.5759 3.25 16.8232 3.38096 18.411 3.50973C20.3281 3.6652 21.8497 5.14946 22.0231 7.07716C22.1127 8.07392 22.1977 9.31512 22.233 10.6888C22.2471 11.2409 21.811 11.6999 21.2589 11.7141C20.7068 11.7282 20.2478 11.2921 20.2336 10.74C20.1997 9.41683 20.1177 8.21901 20.0311 7.25626C19.946 6.31026 19.2081 5.58094 18.2494 5.50319C16.7023 5.37772 14.5103 5.25 12 5.25Z"></path> <path fill-rule="evenodd" clip-rule="evenodd" d="M18.2557 13.3102C19.0368 12.5292 20.3031 12.5292 21.0841 13.3102L22.4983 14.7244C23.2794 15.5055 23.2794 16.7718 22.4983 17.5528L18.5486 21.5026C18.1735 21.8777 17.6648 22.0884 17.1344 22.0884L15.0702 22.0884C14.3246 22.0884 13.7202 21.484 13.7202 20.7384V18.6742C13.7202 18.1437 13.9309 17.635 14.306 17.26L18.2557 13.3102ZM21.0841 16.1386L19.6699 14.7244L15.7202 18.6742L15.7202 20.0884L17.1344 20.0884L21.0841 16.1386Z"></path></svg>'
+const MORE_PROXY_COMPLAINT_SVG = '<svg class="video-toolbar-item-icon" width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.40194 3.75C10.5566 1.74999 13.4434 1.75001 14.5981 3.75L21.7428 16.125C22.8975 18.125 21.4541 20.625 19.1447 20.625H4.8553C2.5459 20.625 1.10253 18.125 2.25723 16.125L9.40194 3.75ZM12.866 4.75C12.4811 4.08333 11.5189 4.08333 11.134 4.75L3.98928 17.125C3.60438 17.7917 4.08551 18.625 4.8553 18.625H19.1447C19.9145 18.625 20.3957 17.7917 20.0108 17.125L12.866 4.75Z"></path> <path fill-rule="evenodd" clip-rule="evenodd" d="M12 8C12.4142 8 12.75 8.33579 12.75 8.75V13.75C12.75 14.1642 12.4142 14.5 12 14.5C11.5858 14.5 11.25 14.1642 11.25 13.75V8.75C11.25 8.33579 11.5858 8 12 8Z"></path> <path fill-rule="evenodd" clip-rule="evenodd" d="M12 15.5C12.4142 15.5 12.75 15.8358 12.75 16.25V16.75C12.75 17.1642 12.4142 17.5 12 17.5C11.5858 17.5 11.25 17.1642 11.25 16.75V16.25C11.25 15.8358 11.5858 15.5 12 15.5Z"></path></svg>'
+
+/** 同级原生 `.dropdown-item`（用手机看 / 稍后再看），排除我们自己插的代理条目 */
+function getNativeMenuItem(menu: HTMLElement): HTMLElement | null {
+  return menu.querySelector<HTMLElement>(`.dropdown-item:not(.${MORE_PROXY_CLASS})`)
+}
+
+function getComplaintTarget(right: HTMLElement): HTMLElement | null {
+  return right.querySelector<HTMLElement>('.toolbar-right-complaint .video-complaint-inner, .toolbar-right-complaint, .video-complaint')
+}
+
+function getNoteTarget(right: HTMLElement): HTMLElement | null {
+  const noteWrap = right.querySelector<HTMLElement>('.toolbar-right-note, .video-note')
+  if (!noteWrap)
+    return null
+  const inner = noteWrap.querySelector<HTMLElement>('.video-note-inner')
+  if (inner) {
+    if (inner.style.display === 'none')
+      return null
+    return inner
+  }
+  return noteWrap
+}
+
+/** 「⋮」浮层本体：关着时挂在工具栏按钮 `.video-tool-more` 里，**一打开 B 站就把它 teleport 到 <body>** */
+function findMorePopover(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('.video-tool-more-popover')
+}
+
+/** 原生工具栏里对应按钮的图标节点（记笔记 / 举报）。按钮可能比菜单晚渲染，所以每次同步都重新找。 */
+function sourceToolbarIcon(kind: 'note' | 'complaint', right: HTMLElement): SVGElement | null {
+  const target = kind === 'note' ? getNoteTarget(right) : getComplaintTarget(right)
+  return target?.closest('.toolbar-right-complaint, .toolbar-right-note, .video-note')
+    ?.querySelector<SVGElement>('svg.video-toolbar-item-icon, svg') ?? null
+}
+
+/** 图标当前内容的签名（挂在代理条目上）：B 站按钮 / 图标节点换新、或刚出现时据此重抄一次 */
+const proxyIconSig = new WeakMap<HTMLElement, string>()
+
+/**
+ * 造代理条目的图标：优先 clone 原生工具栏那只（记笔记 / 举报，24 viewBox 实心填充），
+ * 原生按钮还没渲染时退回内置的同款 SVG。**保留 `video-toolbar-item-icon` 类**，
+ * 这样 B 站原生 `.video-toolbar-right-item .video-toolbar-item-icon`（20×20、margin-right 6px、
+ * 宽屏 24px）直接生效，和「用手机看 / 稍后再看」的图标走同一套规则。
+ */
+function buildProxyIcon(kind: 'note' | 'complaint', right: HTMLElement): Element {
+  const svg = sourceToolbarIcon(kind, right)
+  if (svg) {
+    const copy = svg.cloneNode(true) as SVGElement
+    copy.removeAttribute('style')
+    return copy
+  }
+  const tpl = document.createElement('template')
+  tpl.innerHTML = kind === 'note' ? MORE_PROXY_NOTE_SVG : MORE_PROXY_COMPLAINT_SVG
+  return tpl.content.firstElementChild as Element
+}
+
+function refreshProxyIcon(item: HTMLElement, kind: 'note' | 'complaint', right: HTMLElement) {
+  const source = sourceToolbarIcon(kind, right)
+  const sig = source ? source.outerHTML : `fallback:${kind}`
+  if (proxyIconSig.get(item) === sig)
+    return
+  const icon = item.querySelector<SVGElement>('svg')
+  if (!icon)
+    return
+  proxyIconSig.set(item, sig)
+  icon.replaceWith(buildProxyIcon(kind, right))
+}
+
+/**
+ * 代理条目 = **clone 同级原生 `.dropdown-item` 再换图标和文字**（1.3.1 v008）。
+ *
+ * 以前是新建 div + 读原生 computedStyle 逐项抄：B 站关着时浮层挂在工具栏里，我们自己的
+ * 工具栏规则（图标 margin:0、文字 14px/500）会漏进来被抄走；一打开浮层被 teleport 到
+ * `<body>`，原生恢复成 13px/400、图标 margin-right 6px，代理却还停在旧值上 —— 文字位置和
+ * 字体就跟上方两项对不上了。clone 原生节点后，类名、data-v 作用域、hover（`::before`
+ * 半透明遮罩）、字体、图标尺寸与间距全部继承原生，开合两态天然一致。
+ */
+function createMoreProxyItem(kind: 'note' | 'complaint', label: string, right: HTMLElement, menu: HTMLElement): HTMLElement | null {
+  const ref = getNativeMenuItem(menu)
+  if (!ref)
+    return null
+  const item = ref.cloneNode(true) as HTMLElement
+  // 只留「图标 + 文字」，其余子节点（比如稍后再看的透明点击层 .ops-watch-later）不要
+  ;[...item.children].forEach((child) => {
+    if (!child.matches('svg, .video-toolbar-item-text'))
+      child.remove()
+  })
+  item.className = `video-toolbar-right-item dropdown-item ${MORE_PROXY_CLASS}`
+  item.removeAttribute('style')
+  item.removeAttribute('hidden')
+  item.setAttribute('role', 'button')
+  item.tabIndex = 0
+  item.dataset.blieAction = kind
+
+  const icon = item.querySelector<SVGElement>('svg')
+  const nextIcon = buildProxyIcon(kind, right)
+  if (icon)
+    icon.replaceWith(nextIcon)
+  else
+    item.prepend(nextIcon)
+
+  const text = item.querySelector<HTMLElement>('.video-toolbar-item-text')
+  if (text) {
+    text.className = 'video-toolbar-item-text'
+    text.textContent = label
+  }
+  else {
+    const span = document.createElement('span')
+    span.className = 'video-toolbar-item-text'
+    span.textContent = label
+    item.append(span)
+  }
+
+  const trigger = (e: Event) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const realTarget = kind === 'note' ? getNoteTarget(right) : getComplaintTarget(right)
+    realTarget?.click()
+  }
+  item.addEventListener('click', trigger)
+  item.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ')
+      trigger(e)
+  })
+  proxyIconSig.set(item, sourceToolbarIcon(kind, right)?.outerHTML ?? `fallback:${kind}`)
+  return item
+}
+
+function watchMoreMenu(toolbar: HTMLElement): () => void {
+  let raf = 0
+  let popTarget: HTMLElement | null = null
+  let popObserver: MutationObserver | null = null
+
+  const schedule = () => {
+    if (raf)
+      return
+    raf = requestAnimationFrame(() => {
+      raf = 0
+      sync()
+    })
+  }
+
+  /** 盯住浮层本体（它会从工具栏被 teleport 到 <body>，所以不能只靠工具栏的观察器） */
+  const bindPopover = (pop: HTMLElement | null) => {
+    if (pop === popTarget && pop?.isConnected)
+      return
+    popObserver?.disconnect()
+    popObserver = null
+    popTarget = pop
+    if (!pop)
+      return
+    popObserver = new MutationObserver((records) => {
+      for (const r of records) {
+        const target = r.target as Element | null
+        if (target?.closest?.(`.${MORE_PROXY_CLASS}`))
+          continue
+        schedule()
+        return
+      }
+    })
+    popObserver.observe(pop, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-hidden', 'style', 'class'],
+    })
+  }
+
+  const sync = () => {
+    const right = toolbar.querySelector<HTMLElement>('.video-toolbar-right') ?? document.querySelector<HTMLElement>('.video-toolbar-right')
+    if (!right)
+      return
+    const pop = findMorePopover()
+    bindPopover(pop)
+    const menu = pop?.querySelector<HTMLElement>('.video-tool-more-dropdown') ?? null
+    if (!menu)
+      return
+    // 原生项还没渲染出来就等下一次（浮层观察器会再叫我们）
+    if (!getNativeMenuItem(menu))
+      return
+
+    const hasNote = !!getNoteTarget(right)
+    const hasComplaint = !!getComplaintTarget(right)
+
+    let noteBtn = menu.querySelector<HTMLElement>(`.${MORE_PROXY_CLASS}[data-blie-action="note"]`)
+    if (!noteBtn) {
+      noteBtn = createMoreProxyItem('note', '记笔记', right, menu)
+      if (noteBtn)
+        menu.appendChild(noteBtn)
+    }
+    if (noteBtn && noteBtn.hidden !== !hasNote)
+      noteBtn.hidden = !hasNote
+
+    let complaintBtn = menu.querySelector<HTMLElement>(`.${MORE_PROXY_CLASS}[data-blie-action="complaint"]`)
+    if (!complaintBtn) {
+      complaintBtn = createMoreProxyItem('complaint', '举报', right, menu)
+      if (complaintBtn)
+        menu.appendChild(complaintBtn)
+    }
+    if (complaintBtn && complaintBtn.hidden !== !hasComplaint)
+      complaintBtn.hidden = !hasComplaint
+
+    // 原生按钮 / 图标可能比菜单晚到 —— 每次同步都对一遍图标
+    if (noteBtn)
+      refreshProxyIcon(noteBtn, 'note', right)
+    if (complaintBtn)
+      refreshProxyIcon(complaintBtn, 'complaint', right)
+  }
+
+  sync()
+  const ob = new MutationObserver((records) => {
+    for (const r of records) {
+      const target = r.target as Element | null
+      if (target?.closest?.(`.${MORE_PROXY_CLASS}`))
+        continue
+      schedule()
+      return
+    }
+  })
+  ob.observe(toolbar, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style', 'class'],
+  })
+  // 浮层被 teleport 到 <body> / 搬回工具栏时，body 的直接子节点会变（只看直接子节点，很便宜）
+  const bodyOb = new MutationObserver(schedule)
+  if (document.body)
+    bodyOb.observe(document.body, { childList: true })
+
+  return () => {
+    ob.disconnect()
+    bodyOb.disconnect()
+    popObserver?.disconnect()
+    if (raf)
+      cancelAnimationFrame(raf)
+    document.querySelectorAll(`.${MORE_PROXY_CLASS}`).forEach(el => el.remove())
+  }
+}
+
 export function setupVideoUi(): () => void {
   if (!isVideoUiPage())
     return () => {}
@@ -459,6 +712,7 @@ export function setupVideoUi(): () => void {
   // 动态卡）也有，那些宿主没有 position: relative，涟漪会跑到最近的定位祖先上去
   const offRipple = installRipple(document, '.video-toolbar-left-item, .video-toolbar-right-item:not(.dropdown-item), .upinfo-btn-panel .follow-btn, .collection-m-exp .submit-move')
   const offActivate = whenReady('#arc_toolbar_report', watchActivate)
+  const offMoreMenu = whenReady('#arc_toolbar_report, .video-toolbar-container', watchMoreMenu)
   // 关注键：观察整个 UP 卡而不是按钮本身 —— 关注成功后粉丝数会变，Vue 可能把节点整块换掉，
   // 盯着旧节点就等于静默失效（v034 的 bug 就是它）
   const offFollow = whenReady('.up-panel-container', setupFollowFeedback)
@@ -474,6 +728,7 @@ export function setupVideoUi(): () => void {
     off()
     offRipple()
     offActivate()
+    offMoreMenu()
     offFollow()
     offChecks()
     offAddGroup()

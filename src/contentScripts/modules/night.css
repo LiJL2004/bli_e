@@ -174,11 +174,32 @@ html.bili-elite-night #bili-elite-tb .tb-sp-title {
   color: rgba(255, 255, 255, 0.92);
 }
 html.bili-elite-night #bili-elite-tb .tb-sp-clear,
+html.bili-elite-night #bili-elite-tb .tb-sp-hot-refresh,
 html.bili-elite-night #bili-elite-tb .tb-sp-empty {
   color: #8b8f96;
 }
+html.bili-elite-night #bili-elite-tb .tb-sp-hot-cols::after {
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(138, 180, 248, 0.14) 44%,
+    rgba(255, 255, 255, 0.18) 54%,
+    rgba(138, 180, 248, 0.12) 64%,
+    transparent 100%
+  );
+}
 html.bili-elite-night #bili-elite-tb .tb-sp-rank {
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.44);
+}
+html.bili-elite-night #bili-elite-tb .tb-sp-rank.is-rank-1 {
+  color: #ffc940;
+}
+html.bili-elite-night #bili-elite-tb .tb-sp-rank.is-rank-2 {
+  color: #9bbbf0;
+}
+html.bili-elite-night #bili-elite-tb .tb-sp-rank.is-rank-3 {
+  color: #ebae73;
 }
 html.bili-elite-night #bili-elite-tb .tb-sp-row {
   color: rgba(255, 255, 255, 0.92);
@@ -429,13 +450,13 @@ html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .reco
 /* 灰块的底色与斜向亮带：白天是 1.0.3 那版的 `#e9ecf0` 渐变，夜间换成白色低透明度 ——
    深底上直接用 #e9ecf0 会是一整块发光的白板。段位与白天一致（14% → 20% → 14%）。
    直播骨架那三个类名同样并进来，和白天 §16.3 保持一致。 */
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--cover,
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--text,
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--light,
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--cover,
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--text,
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--light,
-html.bili_dark.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item {
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--cover,
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--text,
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-video-card__skeleton--light,
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--cover,
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--text,
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .bili-live-card__skeleton--light,
+html.bili_dark.bili-elite-home-opt:not(.bili-elite-home-ui) :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item {
   background-color: rgba(255, 255, 255, 0.14) !important;
   background-image: linear-gradient(120deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.2) 46%, rgba(255, 255, 255, 0.14)) !important;
 }

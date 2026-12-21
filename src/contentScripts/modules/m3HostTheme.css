@@ -641,16 +641,20 @@ html[data-bili-m3].bili-elite-space-host .live-ani .living-text {
 }
 
 /* 10.3 Banner 右上角「+ 关注」：换成播放页那套订阅键 —— 未关注黑底白字胶囊，
-   按下缩一档（140ms 位移 / 240ms 换色，与 videoUi.css 的关注键同一组时长）。 */
+   按下缩一档（140ms 位移）。
+   1.3.1 v021：B 站切换文案（"关注" ↔ "已关注"）比增删 `.gray` 类早约 895ms，
+   加上原来的 `background-color 240ms` 过渡，会导致文案已变而底色仍停留在上一态。
+   这里优先以 followBurst.ts 实时同步的 `data-blie-followed` 为准（`:not([data-blie-followed]).gray`
+   仅作脚本挂上前首帧兜底），并去掉背景色过渡，保证底色与文案同帧切换、零闪色。 */
 html[data-bili-m3].bili-elite-space-host .space-follow-btn {
   background-color: #0f0f0f !important;
   color: #ffffff !important;
+  border: 1px solid transparent !important;
   border-radius: var(--gm3-radius-pill) !important;
   font-weight: 600 !important;
-  transition:
-    background-color 240ms var(--gm3-ease-standard),
-    color 240ms var(--gm3-ease-standard),
-    transform 140ms var(--gm3-ease-standard) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: transform 140ms var(--gm3-ease-standard) !important;
 }
 
 html[data-bili-m3].bili-elite-space-host .space-follow-btn:hover {
@@ -661,9 +665,9 @@ html[data-bili-m3].bili-elite-space-host .space-follow-btn:active {
   transform: scale(0.95);
 }
 
-/* 已关注：半透明浅灰胶囊（B 站用 `.gray` 这个类名切换，实测自源码 `space-follow-btn gray`）。
-   它压在 Banner 图上，所以用半透明白 + 磨砂，而不是浅灰实色。 */
-html[data-bili-m3].bili-elite-space-host .space-follow-btn.gray {
+/* 已关注：半透明浅灰胶囊（压在 Banner 图上，用半透明白 + 磨砂）。 */
+html[data-bili-m3].bili-elite-space-host .space-follow-btn[data-blie-followed='1'],
+html[data-bili-m3].bili-elite-space-host .space-follow-btn:not([data-blie-followed]).gray {
   background-color: rgba(255, 255, 255, 0.18) !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
@@ -671,7 +675,8 @@ html[data-bili-m3].bili-elite-space-host .space-follow-btn.gray {
   -webkit-backdrop-filter: blur(12px) saturate(1.3);
 }
 
-html[data-bili-m3].bili-elite-space-host .space-follow-btn.gray:hover {
+html[data-bili-m3].bili-elite-space-host .space-follow-btn[data-blie-followed='1']:hover,
+html[data-bili-m3].bili-elite-space-host .space-follow-btn:not([data-blie-followed]).gray:hover {
   background-color: rgba(255, 255, 255, 0.26) !important;
 }
 

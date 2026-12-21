@@ -114,8 +114,19 @@ html.bili-elite-dyn-opt .bili-dyn-home--member aside.right {
 }
 
 /* 3. 统一卡片材质：box-sizing: border-box 防止 padding 撑宽并撞上右侧栏；
-      右栏是 `aside.right > section`（社区中心 / 热搜各一个），**没有** div 直接子项 */
+      右栏是 `aside.right > section`（社区中心 / 热搜各一个），**没有** div 直接子项
+
+      `.bili-dyn-my-info--skeleton` 必须一起套（1.3.1 v003）：B 站信息卡的模板是
+      `data ? <div class="bili-dyn-my-info">… : <div class="bili-dyn-my-info--skeleton">`，
+      骨架和真卡是同一个 div —— Vue 复用节点、只换 class。骨架原先只有 B 站原生的
+      `border-radius: 6px`（看着就是直角白块，用户截图「刚打开没有圆角」）；等数据回来
+      换成 `.bili-dyn-my-info` 时，§3 的 `border` / `box-shadow` 才第一次落到这个**已经
+      渲染过**的元素上，于是 `transition` 把 border-color 从初始值 currentColor
+      （rgb(31,31,31) 黑）过渡到浅色描边、box-shadow 从 none 过渡到阴影 —— 用户看到的就是
+      「卡片正式出来的时候闪一下黑边」。让骨架从一开始就吃同一套材质，换 class 时这几个
+      被过渡的属性前后一致，就不会起过渡。 */
 html.bili-elite-dyn-opt .bili-dyn-my-info,
+html.bili-elite-dyn-opt .bili-dyn-my-info--skeleton,
 html.bili-elite-dyn-opt .bili-dyn-live-users,
 html.bili-elite-dyn-opt .bili-dyn-publishing,
 html.bili-elite-dyn-opt .bili-dyn-up-list,

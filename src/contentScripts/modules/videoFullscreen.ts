@@ -55,6 +55,7 @@ export function setupVideoFullscreen(): () => void {
   let isWebFs = false
   let currentAnim: Animation | null = null
   let snapDebounce: number | null = null
+  let layoutNudgeFrame = 0
 
   function getContainer(): HTMLElement | null {
     if (container && document.contains(container)) return container
@@ -74,9 +75,11 @@ export function setupVideoFullscreen(): () => void {
   function snapshotVideo() {
     if (inWebFullscreen()) return
     if (document.fullscreenElement) return
+    // FLIP 动画期间量到的是缩放过的矩形，别拿它覆盖正常态的快照
+    if (currentAnim) return
     const el = getContainer()
     if (!el) return
-    const rect = el.getBoundingClientRect()
+    const rect = layoutRect(el)
     lastNonFsRect = rect
     // 宽屏期间也照记一份：退出宽屏时它就是「从哪儿开始缩」的起点。
     // 中途滚了页面 / 缩放了窗口 rect 会变，别拿进宽屏那一刻的旧值去收尾。
@@ -92,12 +95,54 @@ export function setupVideoFullscreen(): () => void {
     }, SNAP_DEBOUNCE)
   }
 
+  /**
+   * 量容器的布局矩形。FLIP 动画还在跑时 getBoundingClientRect 会把 transform 一起算进去 ——
+   * 快速连点全屏 / 网页全屏时，上一次动画没结束就量，fromRect / targetRect 全是缩放过的
+   * （实测会量出 2.4 倍的 scale），下一次动画从错误的尺寸起步。所以先把上一段掐掉再量；
+   * 调用方紧接着就会开新动画，视觉上不会跳。
+   */
+  function layoutRect(el: HTMLElement): DOMRect {
+    if (currentAnim) {
+      const prev = currentAnim
+      currentAnim = null
+      prev.cancel()
+      el.style.transformOrigin = ''
+    }
+    return el.getBoundingClientRect()
+  }
+
+  function cancelAnim() {
+    if (!currentAnim) return
+    const prev = currentAnim
+    currentAnim = null
+    prev.cancel()
+  }
+
+  /**
+   * 动画结束后让 B 站把控制栏重算一遍。
+   *
+   * B 站的自适应控制栏（updateControlLayout）拿子元素的 getBoundingClientRect 和
+   * getComputedStyle 里的 margin / padding 混着算溢出：FLIP 的 transform（尤其 scale < 1）
+   * 会把 rect 缩小，margin 却还是原值，于是它判定「放不下」，给控件逐个挂上
+   * `data-control-collapsed=true`（display:none）。动画结束后它不会自己再算 ——
+   * 用户看到的就是「底部控件全不见了（只剩播放键和进度条）」。派发一次 resize 让它重算即可；
+   * 它自己的 scheduleControlLayout 也是挂在 window resize 上的。
+   */
+  function nudgeControlLayout() {
+    if (layoutNudgeFrame) return
+    layoutNudgeFrame = requestAnimationFrame(() => {
+      layoutNudgeFrame = 0
+      if (currentAnim) return
+      window.dispatchEvent(new Event('resize'))
+    })
+  }
+
   function flipVideo(el: HTMLElement, fromRect: DOMRect, targetRect: DOMRect, duration: number) {
     if (!fromRect || !targetRect || !targetRect.width || !targetRect.height) return
     // 系统开了「减少动态效果」：全屏开合是整块播放器的位移 + 缩放，直接跳过动画，
     // 进 / 出全屏变成瞬切
     if (prefersReducedMotion()) return
-    if (currentAnim) { currentAnim.cancel(); currentAnim = null }
+    cancelAnim()
 
     el.style.transformOrigin = 'top left'
     const anim = el.animate(
@@ -109,10 +154,10 @@ export function setupVideoFullscreen(): () => void {
     )
     currentAnim = anim
     const done = () => {
-      if (currentAnim === anim) {
-        el.style.transformOrigin = ''
-        currentAnim = null
-      }
+      if (currentAnim !== anim) return
+      currentAnim = null
+      el.style.transformOrigin = ''
+      nudgeControlLayout()
     }
     anim.onfinish = done
     anim.oncancel = done
@@ -126,7 +171,7 @@ export function setupVideoFullscreen(): () => void {
     const ev = e as PointerEvent
     const el = getContainer()
     if (!el) return
-    const r = el.getBoundingClientRect()
+    const r = layoutRect(el)
     if (ev.clientX >= r.left - 60 && ev.clientX <= r.right + 60
       && ev.clientY >= r.top - 60 && ev.clientY <= r.bottom + 60) {
       lastNonFsRect = r
@@ -141,7 +186,11 @@ export function setupVideoFullscreen(): () => void {
     // 而且一抛就把这次事件上后续的所有 keydown 处理一起带断，所以先判类型再取值。
     const k = (e as KeyboardEvent).key
     if (typeof k !== 'string') return
-    if (k.toLowerCase() === 'w') snapshotVideo()
+    if (k.toLowerCase() === 'w') {
+      // 连按 W 时上一段动画可能还在跑：先掐掉再量，否则快照是缩放过的
+      cancelAnim()
+      snapshotVideo()
+    }
   }, true)
 
   // body 的 class 由 bodyClass.ts 统一观察（全页只有一个 MutationObserver）
@@ -153,7 +202,7 @@ export function setupVideoFullscreen(): () => void {
 
     if (nowWebFs) {
       if (!get('webscreenAnim')) { isWebFs = nowWebFs; return }
-      const targetRect = el.getBoundingClientRect()
+      const targetRect = layoutRect(el)
       const fromRect = lastNonFsRect || targetRect
       flipVideo(el, fromRect, targetRect, VIDEO_DUR_OPEN)
       webFsRect = targetRect
@@ -165,7 +214,7 @@ export function setupVideoFullscreen(): () => void {
         // 不必再额外读一次 offsetHeight（那是一次多余的同步排版，全算在切换那一帧上）。
         window.scrollTo(0, savedScroll)
       }
-      const targetRect = el.getBoundingClientRect()
+      const targetRect = layoutRect(el)
       const fromRect = webFsRect || ({
         top: 0, left: 0, width: window.innerWidth, height: window.innerHeight,
       } as DOMRect)
@@ -192,7 +241,7 @@ export function setupVideoFullscreen(): () => void {
     if (prev !== 'normal' && prev !== 'wide') return
     const el = getContainer()
     if (!el) return
-    const targetRect = el.getBoundingClientRect()
+    const targetRect = layoutRect(el)
     if (next === 'wide') {
       flipVideo(el, lastNonFsRect || targetRect, targetRect, VIDEO_DUR_OPEN)
       wideRect = targetRect
@@ -212,6 +261,10 @@ export function setupVideoFullscreen(): () => void {
 
   return () => {
     if (currentAnim) currentAnim.cancel()
+    if (layoutNudgeFrame) {
+      cancelAnimationFrame(layoutNudgeFrame)
+      layoutNudgeFrame = 0
+    }
     if (snapDebounce) clearTimeout(snapDebounce)
     bag.dispose()
   }

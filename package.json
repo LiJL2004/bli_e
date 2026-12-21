@@ -1,7 +1,7 @@
 {
   "name": "bili-elite",
   "displayName": "奶睿pro",
-  "version": "1.3.0",
+  "version": "1.3.1",
 
   "private": true,
   "packageManager": "pnpm@9.7.1",

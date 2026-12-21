@@ -1018,10 +1018,10 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive) #commentapp {
    原版那条 34px 高，窗口态的控制栏只有 35px，顶满会顶到上下沿，所以 30px 高、
    输入条最宽 560、发送键 56×30；圆角 / 0.3 白底 / 弹幕礼仪 / 蓝键都不动。
 
-   **网页全屏 / 全屏整块交回 B 站**（`bili-elite-vb-send-native`，见 playerMode.ts）：
-   那两种模式下 B 站自己就把 729×34 塞好了，尺寸正好，一条都不该覆盖。
-   以前这几条没加 :not()，全屏也被压成 28px —— 发送键 34 高、条 28 高，键上下都露在外面
-   （用户截图「发送弹幕控件和原版不一样」就是这个）。 */
+   **网页全屏 / 全屏（`bili-elite-vb-send-native`，见 playerMode.ts）**：
+   布局几何（三等分、560 宽、30px 高、上抬 6px）只服务窗口态；全屏/网页全屏保留
+   B 站原生 729×34 居中定位（cy=1044），同时共享下面的 M3 弹幕开关 / 磨砂胶囊 /
+   纸飞机视觉与动效（§9.2 仅按 34px 实测高度微调内边距与发送键高度）。 */
 
 html.bili-elite-video-beta .bpx-player-sending-area {
   display: none !important;
@@ -1034,8 +1034,23 @@ html.bili-elite-video-beta #bilibili-player-placeholder-bottom {
 
 /* 9.1 控制栏拉成「左 / 中 / 右」三等分。
    B 站原本左 136、右 388，中间那块因此天然偏左 126px —— 发送条跟着偏，看着就不在画面中间。
-   三块都 flex:1 1 0（min-width 留 auto）：宽窗口下各占 1/3，中间那块正好落在播放器中线；
-   窗口一窄，左右两块按自己的内容撑住、中间那块跟着缩，永远盖不到按钮上。 */
+   三块都 flex:1 1 0：宽窗口下各占 1/3，中间那块正好落在播放器中线；
+   窗口一窄，左右两块按自己的内容撑住、中间那块跟着缩，永远盖不到按钮上。
+
+   **左 / 右必须带 min-width: max-content**（1.3.1 v002 修）：
+   B 站播放器有一套自适应控制栏（updateControlLayout）：它把所有控件的 getBoundingClientRect
+   按 left 排序后逐个检查「有没有互相重叠 / 超出容器」，一旦发现溢出就先给输入条挂
+   `data-control-collapsed=true`（display:none），还不够就一个一个藏右侧按钮。
+   光写 flex:1 1 0 时，右侧那块会被压成 1/3（988 宽的播放器只有 321px），而它里面的按钮
+   加起来 ~400px，flex-end 让按钮往左溢出、压到中间那块上 —— B 站判定「重叠」，于是把
+   输入条藏掉（用户截图「只有弹幕发射控件不见了」）。min-width: max-content 让左右两块
+   不会被压到比内容更窄：宽窗口下两边仍然等宽（中间居中），窄窗口下右侧保 400、左侧
+   跟着撑开，三块不重叠，B 站就不会再折叠任何控件。 */
+html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-left,
+html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-right {
+  min-width: max-content !important;
+}
+
 html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-left,
 html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center,
 html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-right {
@@ -1043,14 +1058,16 @@ html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-b
 }
 
 /* 中间那块：原版是 display:block + 固定 34px 高，窗口态改成 flex 居中，高度跟着控制栏走。
-   min-width: 0 让它在窄窗口下能缩（不加就按发送条的 560 撑住，把左右两块挤出去）。
+   min-width 240 是下限而不是 0（v002）：三等分在窄窗口下会把中间挤到 200 以内，
+   输入条里的输入框只剩几个像素；留 240（输入框还有 ~50px）让它不至于被压到没法打字，
+   再窄就交给 B 站自己的自适应折叠（藏右侧按钮，见 §9.1）。
    display / flex 都加 !important —— 播放器尺寸一变（比如刚退出网页全屏）B 站会把这几条
    收回去，那时发送栏就「被挤没」了：栏还在控制栏里，但中间那块 0 宽 0 高。 */
 html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  min-width: 0 !important;
+  min-width: 240px !important;
   height: auto !important;
   padding: 0 !important;
   line-height: normal !important;
@@ -1086,98 +1103,328 @@ html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-b
   display: none !important;
 }
 
-/* 弹幕开关 / 弹幕设置两颗图标跟着变白（视频画面是深的，灰的看不清），间距用原版的 18px。
-   只改 fill —— 它们靠 fill 上色，动 color 会连带影响里面的复选框。
-   flex:none 是必须的：条子窄下来时它们会被压扁（实测 24 → 17，图标变形）。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-switch,
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-setting {
+/* dm-root 是发送栏里包着「弹幕开关 + 设置 + 输入条」的那层，B 站给的是 min-width: auto：
+   它按内容最小宽度（输入条里的 A 按钮 / 输入框 / 发送键 ~200px）撑住不肯缩，窄一点就比
+   中间那块还宽、输入条右缘探出去几个像素 —— B 站的自适应控制栏量到「超出中间块」就
+   把输入条折叠掉（v002 在 818 宽播放器上实测溢出 3.5px）。给 0 让它跟着中间块缩，
+   内部真正放不下的部分由输入框（min-width: 0）先收。 */
+html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-root {
+  min-width: 0 !important;
+}
+
+/* 弹幕设置图标保留原样（flex:none 防压缩）；弹幕开关单独拆出做成 M3 弹簧胶囊 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-setting {
   flex: none !important;
   fill: rgba(255, 255, 255, 0.9);
 }
 
-/* 输入条：半透明白底 + 8px 圆角（原版就是这个数，别改成胶囊） */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-video-inputbar {
+/* 弹幕开关（v031）：纯 CSS 弹簧胶囊，保留原生 checkbox 点击区域与快捷键 `d` */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: none !important;
+  width: 40px !important;
+  height: 22px !important;
+  padding: 2px !important;
+  margin-right: 10px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.24) !important;
+  cursor: pointer;
+  box-sizing: border-box !important;
+  transition:
+    background 240ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 240ms cubic-bezier(0.2, 0, 0, 1),
+    filter 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch:hover {
+  filter: brightness(1.08);
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch:has(input:checked) {
+  background: #1a73e8 !important;
+  box-shadow: 0 2px 10px rgba(26, 115, 232, 0.45);
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch input {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  cursor: pointer !important;
+  z-index: 2 !important;
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch .bui-danmaku-switch-label {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch::after {
+  content: '弹';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  color: #5f6570;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 1;
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-switch:has(input:checked)::after {
+  transform: translateX(18px);
+  color: #1a73e8;
+}
+
+/* 输入条（v031/v032）：M3 悬浮胶囊；不设 overflow:hidden，以免裁剪原生 A 悬浮窗 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
   flex: 1 1 auto;
   min-width: 0;
   height: 30px !important;
   margin: 0 !important;
-  padding: 0 !important;
-  border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.3) !important;
-  color: rgba(255, 255, 255, 0.6);
+  padding: 0 3px 0 4px !important;
+  gap: 4px;
+  box-sizing: border-box !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  color: rgba(255, 255, 255, 0.72);
+  transition:
+    background 220ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 220ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-video-inputbar-wrap {
-  height: 30px !important;
+/* 发送扫光层：用 background-position 在圆角内滑动，不依赖父容器 overflow:hidden */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  background-image: linear-gradient(
+    105deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.42) 46%,
+    rgba(102, 166, 255, 0.34) 56%,
+    transparent 82%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  background-position: 140% 0;
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar.is-sending::before {
+  opacity: 1;
+  animation: bili-elite-dm-shimmer 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bili-elite-dm-shimmer {
+  from { background-position: 140% 0; }
+  to { background-position: -40% 0; }
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar:hover {
+  background: rgba(255, 255, 255, 0.21) !important;
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar:focus-within {
+  background: rgba(22, 26, 35, 0.86) !important;
+  border-color: #66a6ff !important;
+  box-shadow: 0 0 0 3px rgba(102, 166, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.28) !important;
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar-wrap {
+  height: 100% !important;
   border: none !important;
-  border-radius: 8px 0 0 8px !important;
+  border-radius: 999px !important;
+  background: transparent !important;
 }
 
-/* 输入框左边那颗「弹幕类型」小图标（原版 30×34，这里按 30px 的条等比收） */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-video-btn-dm {
+/* 输入框左边那颗「A」按钮：只做圆形悬停反馈，内部原生悬浮窗保持原版 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-btn-dm {
   flex: none;
-  width: 26px !important;
-  height: 30px !important;
-  padding: 3px 0 !important;
-  margin: 0 !important;
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  margin: auto 2px auto 0 !important;
+  border-radius: 50% !important;
+  color: rgba(255, 255, 255, 0.9);
+  transition: background 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* 输入框里的字 13px（B 站 14px，压进 30px 的条里会顶到上下沿）；宽度交给它自己伸缩，
-   条子窄的时候先收输入框，别去挤图标和发送键 */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-input {
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-btn-dm:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* 输入框里的字 12.5px；宽度交给它自己伸缩，条子窄的时候先收输入框，别挤图标和发送键 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px !important;
-  line-height: 30px !important;
-  padding: 0 5px !important;
-  font-size: 13px !important;
+  height: 100% !important;
+  line-height: 28px !important;
+  padding: 0 6px !important;
+  font-size: 12.5px !important;
   color: #fff !important;
+  background: transparent !important;
 }
 
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-input::placeholder {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.5);
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-input::placeholder {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.58);
 }
 
-/* 「弹幕礼仪 >」原版是全屏态才有的（窗口态那条 56px 的栏里也有，我们搬过来时留着了）。
-   它是链接、不可压缩，条子窄到 340px 以下（输入框已经装不下那 11 个字的占位符了）
-   就整条让出去，给输入框腾地方 */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-hint {
+/* 「弹幕礼仪 >」：提高隐藏阈值至 440px，避免在较窄窗口下与占位符文字重叠 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-hint {
   display: flex !important;
   flex: none;
   overflow: hidden;
-  height: 30px !important;
-  line-height: 30px !important;
+  height: 28px !important;
+  line-height: 28px !important;
   margin: 0 6px 0 0 !important;
-  font-size: 13px !important;
+  font-size: 12px !important;
   white-space: nowrap;
-  color: rgba(255, 255, 255, 0.5) !important;
+  color: rgba(255, 255, 255, 0.52) !important;
 }
 
-@container (max-width: 340px) {
-  html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-hint {
+@container (max-width: 440px) {
+  html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-hint {
     display: none !important;
   }
 }
 
-/* 发送键：56×30 的小胶囊（原版 64×34，min-width 也是 B 站写死的 62 —— 必须 !important
-   才压得住，不然它比条子还高）。圆角只留右边，跟输入条的 8px 对齐。 */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-btn-send {
+/* 发送键（v031/v032）：胶囊内嵌圆角按钮 + 右侧纸飞机图标与起飞动效 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-btn-send {
+  position: relative !important;
+  overflow: hidden !important;
   flex: none !important;
-  width: 56px !important;
-  min-width: 56px !important;
-  height: 30px !important;
-  margin: 0 !important;
-  border-radius: 0 8px 8px 0 !important;
-  line-height: 30px !important;
-  font-size: 13px !important;
-  color: #fff !important;
+  width: 64px !important;
+  min-width: 64px !important;
+  height: 24px !important;
+  margin: auto 0 !important;
+  border-radius: 999px !important;
+  line-height: 24px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  transition:
+    background 220ms cubic-bezier(0.2, 0, 0, 1),
+    color 220ms cubic-bezier(0.2, 0, 0, 1),
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 蓝色底在子节点上（.bui-area.bui-button-blue，原版 #00aeec），圆角要跟着一起改 */
-html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center .bpx-player-dm-btn-send .bui-area {
-  border-radius: 0 8px 8px 0 !important;
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-btn-send::after {
+  content: '';
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  pointer-events: none;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2 11 13'/%3E%3Cpath d='M22 2 15 22l-4-9-9-4 20-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2 11 13'/%3E%3Cpath d='M22 2 15 22l-4-9-9-4 20-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-btn-send.is-launched::after {
+  animation: bili-elite-dm-plane-fly 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bili-elite-dm-plane-fly {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  45% { transform: translate(11px, -9px) scale(0.75); opacity: 0; }
+  46% { transform: translate(-11px, 7px) scale(0.7); opacity: 0; }
+  100% { transform: translate(0, 0) scale(1); opacity: 1; }
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar:is(:focus-within, :has(.bpx-player-dm-input:not(:placeholder-shown))) .bpx-player-dm-btn-send {
+  background: #1a73e8 !important;
+  color: #fff !important;
+  box-shadow: 0 4px 12px rgba(26, 115, 232, 0.42);
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-video-inputbar:is(:focus-within, :has(.bpx-player-dm-input:not(:placeholder-shown))) .bpx-player-dm-btn-send:hover {
+  background: #2b7de9 !important;
+  transform: translateY(-0.5px);
+}
+
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-btn-send:active {
+  transform: scale(0.92) !important;
+}
+
+/* 蓝色底在子节点上（.bui-area.bui-button-blue），圆角与背景跟随外层胶囊，右侧给纸飞机留空 */
+html.bili-elite-video-beta .bpx-player-control-bottom-center .bpx-player-dm-btn-send .bui-area {
+  height: 24px !important;
+  line-height: 24px !important;
+  padding-right: 16px !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: inherit !important;
+}
+
+/* 9.2 网页全屏 / 全屏（实测均 729×34、cy=1044、translate: none）：
+   保留 B 站原生居中与 34px 高度，只按 34px 外框把胶囊内距与发送键高度同步放大到 26px，
+   保证上下各 3px 同心留白、不压扁、不溢出。 */
+html.bili-elite-video-beta.bili-elite-vb-send-native .bpx-player-control-bottom-center .bpx-player-sending-bar {
+  container-type: inline-size;
+  background: transparent;
+}
+
+html.bili-elite-video-beta.bili-elite-vb-send-native .bpx-player-control-bottom-center .bpx-player-video-inputbar {
+  height: 34px !important;
+  padding: 0 4px 0 6px !important;
+}
+
+html.bili-elite-video-beta.bili-elite-vb-send-native .bpx-player-control-bottom-center .bpx-player-dm-input {
+  line-height: 32px !important;
+}
+
+html.bili-elite-video-beta.bili-elite-vb-send-native .bpx-player-control-bottom-center .bpx-player-dm-hint {
+  height: 32px !important;
+  line-height: 32px !important;
+}
+
+html.bili-elite-video-beta.bili-elite-vb-send-native .bpx-player-control-bottom-center .bpx-player-dm-btn-send,
+html.bili-elite-video-beta.bili-elite-vb-send-native .bpx-player-control-bottom-center .bpx-player-dm-btn-send .bui-area {
+  height: 26px !important;
+  line-height: 26px !important;
+}
+
+/* 弹幕输入栏聚焦时锁定播放器下栏可见：打字期间鼠标移出触发区也不自动隐藏 */
+html.bili-elite-video-beta .bpx-player-container:has(.bpx-player-control-bottom-center .bpx-player-video-inputbar:focus-within) :is(.bpx-player-control-entity, .bpx-player-control-mask, .bpx-player-control-wrap, .bpx-player-control-bottom) {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+html.bili-elite-video-beta .bpx-player-container:has(.bpx-player-control-bottom-center .bpx-player-video-inputbar:focus-within) :is(.bpx-player-control-wrap, .bpx-player-control-bottom) {
+  pointer-events: auto !important;
 }
 
 /* ===== 10. 沉浸式（宽屏 / 网页全屏 / 全屏）：信息区整套交回 B 站 =====
@@ -1294,9 +1541,10 @@ html.bili-elite-video-beta:not(.bili-elite-vb-immersive).bili-elite-vb-desc-fold
   cursor: pointer;
 }
 
-/* 窄窗口：控制栏本来就挤，两侧 40px 的内边距收掉 */
+/* 窄窗口：控制栏本来就挤，两侧 40px 的内边距收掉。
+   网页全屏 / 全屏（send-native）下中间那块的内边距归 B 站自己算，这条不能盖上去。 */
 @media (max-width: 1200px) {
-  html.bili-elite-video-beta .bpx-player-control-bottom-center {
+  html.bili-elite-video-beta:not(.bili-elite-vb-send-native) .bpx-player-control-bottom-center {
     padding: 0 12px !important;
   }
 }

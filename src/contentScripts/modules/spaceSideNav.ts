@@ -129,12 +129,13 @@ export function setupSpaceSideNav(): () => void {
   /* 切换左侧分类（动态「全部 / 视频」、投稿「视频 / 图文 / 音频」）时回到页面顶部（1.3.0 v028）。
      这些按钮是在当前页内换列表（或改 query），浏览器不会重置滚动位置 —— 往下滚一段再切，
      新列表会从半腰开始。点击的不是当前选中项时立刻回到顶部。 */
-  const onSideClick = (e: MouseEvent) => {
+  const onSideClick = (e: Event) => {
+    const me = e as MouseEvent
     if (!get('spaceOptimize'))
       return
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    if (me.button !== 0 || me.metaKey || me.ctrlKey || me.shiftKey || me.altKey)
       return
-    const target = e.target as Element | null
+    const target = me.target as Element | null
     const item = target?.closest?.('.side-nav .side-nav__item')
     if (!item || item.classList.contains('active'))
       return

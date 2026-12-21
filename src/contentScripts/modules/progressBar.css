@@ -1,14 +1,13 @@
 /**
- * 实验室 · 新版进度条（1.3.0 v016）
+ * 新版进度条（1.3.0 v016 新增，v044 正式实装默认启用）
  *
  * 原先那条彩色渐变进度条只挂在个人空间收藏页的卡片上，但收藏页悬停并没有视频预览，
  * 进度条只是空扫一遍。这里把它挪到真正有「进度」含义的地方：
  *   1. 首页 / 搜索页 / 播放页右栏视频卡的悬停预览（B 站往卡片里塞的迷你播放器）；
  *   2. 播放器主进度条（已播放部分换成同一套渐变）。
  *
- * 全部规则挂在 `html.bili-elite-new-progress` 下，由 progressBar.ts 跟着实验室开关
- * 「新版进度条」切类；关掉时一个字节都不改。夜间模式不需要单独适配 —— 渐变取的是
- * designTokens 里的 --gm3-primary / --g-green / --g-yellow。
+ * 全部规则挂在 `html.bili-elite-new-progress` 下，由 progressBar.ts 默认启用。
+ * 夜间模式不需要单独适配 —— 渐变取的是 designTokens 里的 --gm3-primary / --g-green / --g-yellow。
  */
 
 /* 悬停预览容器：首页 / 搜索页是 .v-inline-player，播放页右栏是 .v-recommend-inline-player。
@@ -44,4 +43,30 @@ html.bili-elite-new-progress .bpx-player-progress-schedule-buffer {
 html.bili-elite-new-progress .bpx-player-progress-schedule-current {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--gm3-primary), var(--g-green, #34A853), var(--g-yellow, #FBBC05)) !important;
+}
+
+/* 章节分段连续渐变（1.3.1 v018）：
+   progressBar.ts 给每个 .bpx-player-progress-schedule 标上 data-blie-seg="1" 并写入
+   整条进度条总宽 --blie-prog-total-w、当前段左偏移 --blie-prog-offset-x 与右侧裁切比例
+   --blie-prog-clip-r。原生 .bpx-player-progress-schedule-current 仍留在 DOM 里供 B 站
+   更新 scaleX()，但视觉上隐藏，改由 ::after 按整条色带坐标绘制并做水平裁切 ——
+   既不随 scaleX 压缩渐变，又让每一段准确截取整条彩虹中自己对应的位置，分段间隙保持断开。 */
+/* 注意不要改 .bpx-player-progress-schedule 的 position（原生是 absolute，改成 relative 会因为
+   子元素全是 absolute 而高度塌成 0px，导致整条进度条消失）。absolute 本身就是 ::after 的包含块。 */
+html.bili-elite-new-progress .bpx-player-progress-schedule[data-blie-seg="1"] .bpx-player-progress-schedule-current {
+  opacity: 0 !important;
+}
+
+html.bili-elite-new-progress .bpx-player-progress-schedule[data-blie-seg="1"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 2;
+  background-image: linear-gradient(90deg, var(--gm3-primary), var(--g-green, #34A853), var(--g-yellow, #FBBC05));
+  background-repeat: no-repeat;
+  background-size: var(--blie-prog-total-w, 100%) 100%;
+  background-position: var(--blie-prog-offset-x, 0px) 0;
+  clip-path: inset(0 var(--blie-prog-clip-r, 100%) 0 0 round 999px);
 }

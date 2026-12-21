@@ -10,11 +10,14 @@
  * 只在首页生效：www.bilibili.com 的 / 与 /index.html。
  * 顶栏不归本模块管（selfTopbar.css），这里一条规则都不写。
  */
+import { get, onConfigChange } from '../config'
 import homeUiCss from './homeUi.css?inline'
 import { installRipple } from './ripple'
 
 /** root 类：所有规则都挂在它下面 */
 const ROOT = 'bili-elite-home-ui'
+/** 「首页动画增强」开着时挂此根类，切换满血 GPU 扫光 + 柔焦浮现动效 */
+const ROOT_ANIM_FULL = 'bili-elite-home-anim-full'
 const STYLE_ID = 'bili-elite-home-ui-style'
 /**
  * 推荐栅格。**只用 `.container.is-version8`，不要带上父级类名**。
@@ -31,20 +34,18 @@ const PRESS_SEL = '.bili-video-card__info--no-interest, .bili-video-card__no-int
 const POPOVER_CONTENT_SEL = '.vui_popover-content.bili-video-card__info--popover, .vui_popover-content.bili-live-card__info--popover'
 
 /**
- * 为什么首页卡片**不做**入场动画（2026-12-03 v020 定下的）。
+ * 首页卡片自适应逐个入场（1.3.0 v038）：
  *
- * 内容流和「打开一个面板」不是一回事：
- * - 首屏 20+ 张卡一起淡入 + 上移，观感是整屏闪一下；
- * - 往下滚加载下一批时，错峰入场让整批卡「一块块亮起来」，更像闪 ——
- *   用户原话就是「往下刷会闪」。
- * - YouTube / Gemini 的列表也不做入场：内容直接出现在它该在的位置，
- *   平滑感来自图片自己淡入，不来自卡片位移。
- *
- * 所以首页只保留 **封面淡入**（decorateCovers，解决慢网硬切）+ **控件反馈**
- * （按钮按下、菜单开合、涟漪）。卡片本体一律直接出现。
- * 通用层 motion.css 里的 `.blie-motion-stagger` 保留 —— 别的页面（搜索结果首屏这种
- * 一次性列表）想用可以自己加，首页不用。
+ * 之前（2026-12-03 v020）因为首屏 20+ 张卡同时淡入易闪屏、固定 22ms 错峰在快速加载时
+ * 拖沓而撤掉了入场动画。按用户最新要求重新挂在 `homeUi.ts` 的栅格监听上，改用**自适应节奏队列**：
+ * - 单蹦出来 1~2 张时：按 65ms 间隔明显逐张出现；
+ * - 临近 / 成批刷出多张时：按待播放队列长度动态加速（14~42ms），避免拖沓僵硬；
+ * - 后台标签页 / 卸载 / reduced-motion 时立即放行并清掉等待态，杜绝卡片卡在透明。
  */
+const CARD_WAIT_CLASS = 'blie-home-card-wait'
+const CARD_IN_CLASS = 'blie-home-card-in'
+const CARD_NODE_SEL = '.feed-card, .bili-feed-card, .bili-video-card'
+const CARD_SKELETON_SEL = '.loading_animation, .bili-video-card__skeleton:not(.hide)'
 
 /** 涟漪只留给菜单条目和「撤销」胶囊等有内边距的较大控件；18px 的「⋮」按钮不做涟漪 */
 const RIPPLE_SEL = [
@@ -161,22 +162,121 @@ function setupHomeMotion(): () => void {
     }
   }
 
+  const cardInSeen = new WeakSet<Element>()
+  const cardQueue: HTMLElement[] = []
+  let cardQueueTimer = 0
+
+  const flushCardQueue = () => {
+    if (cardQueueTimer) {
+      window.clearTimeout(cardQueueTimer)
+      cardQueueTimer = 0
+    }
+    while (cardQueue.length) {
+      const el = cardQueue.shift()!
+      el.classList.remove(CARD_WAIT_CLASS)
+    }
+  }
+
+  const nextCardStepMs = () => {
+    const n = cardQueue.length
+    if (n <= 2)
+      return 65
+    if (n <= 6)
+      return 42
+    return Math.max(14, Math.min(32, Math.round(420 / n)))
+  }
+
+  const drainCardQueue = () => {
+    cardQueueTimer = 0
+    if (document.hidden) {
+      flushCardQueue()
+      return
+    }
+    const el = cardQueue.shift()
+    if (el) {
+      el.classList.remove(CARD_WAIT_CLASS)
+      if (el.isConnected) {
+        el.classList.add(CARD_IN_CLASS)
+        window.setTimeout(() => {
+          el.classList.remove(CARD_IN_CLASS)
+        }, 620)
+      }
+    }
+    if (cardQueue.length)
+      cardQueueTimer = window.setTimeout(drainCardQueue, nextCardStepMs())
+  }
+
+  const pushCardToQueue = (el: HTMLElement) => {
+    if (document.hidden) {
+      el.classList.remove(CARD_WAIT_CLASS)
+      return
+    }
+    cardQueue.push(el)
+    if (!cardQueueTimer)
+      cardQueueTimer = window.setTimeout(drainCardQueue, 0)
+  }
+
+  // 仅对“出现时就在视口内”的新卡片播放入场动画；屏外预加载卡片直接保持就绪态，下滑零等待
+  const enqueueCardBatch = (nodes: Iterable<Element>) => {
+    const candidates: HTMLElement[] = []
+    for (const node of nodes) {
+      if (!(node instanceof HTMLElement))
+        continue
+      if (cardInSeen.has(node))
+        continue
+      if (node.matches('.load-more-anchor'))
+        continue
+      const isCard = node.matches(CARD_NODE_SEL) || !!node.querySelector(CARD_NODE_SEL)
+      if (!isCard)
+        continue
+      if (!node.children.length || node.querySelector(CARD_SKELETON_SEL) || node.matches(CARD_SKELETON_SEL))
+        continue
+      cardInSeen.add(node)
+      if (!document.hidden)
+        candidates.push(node)
+    }
+    if (!candidates.length)
+      return
+
+    const vh = window.innerHeight || document.documentElement.clientHeight
+    // 先批量读取几何位置，再批量写 class，避免布局抖动且不产生首帧闪烁
+    const visible: HTMLElement[] = []
+    for (const el of candidates) {
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0 && rect.bottom > -40 && rect.top < vh + 40)
+        visible.push(el)
+    }
+    for (const el of visible) {
+      el.classList.add(CARD_WAIT_CLASS)
+      pushCardToQueue(el)
+    }
+  }
+
+  const onVisibilityChange = () => {
+    if (document.hidden)
+      flushCardQueue()
+  }
+
   const attachGrid = (container: Element) => {
     if (grid === container)
       return
     gridObserver?.disconnect()
     grid = container
     decorateCardControls(container)
-    // 首屏 SSR 已在 DOM 里的卡片不打入场标，防止刷新首帧整屏闪一下
+    enqueueCardBatch(container.children)
     gridObserver = new MutationObserver((records) => {
+      const added: Element[] = []
       for (const rec of records) {
         for (const node of rec.addedNodes) {
           if (node.nodeType !== 1)
             continue
-          // 只挂控件类（封面淡入 / 按钮反馈）。卡片本体不做入场动画 —— 见文件头那段说明
-          decorateCardControls(node as HTMLElement)
+          const el = node as HTMLElement
+          decorateCardControls(el)
+          added.push(el)
         }
       }
+      if (added.length)
+        enqueueCardBatch(added)
     })
     gridObserver.observe(container, { childList: true })
   }
@@ -236,18 +336,30 @@ function setupHomeMotion(): () => void {
   ensureGrid()
   startBodyObserver()
   document.addEventListener('pointerdown', onPointerDown, true)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 
   // document_start 阶段等待 body 与首屏栅格就绪；栅格挂上后若仍在 SPA 内失联，由 rAF 节流复检
+  let docObserverTimer = 0
   if (!grid || !document.body) {
     docObserver = new MutationObserver(() => {
       startBodyObserver()
       scheduleSync()
       if (grid?.isConnected && document.body) {
+        if (docObserverTimer) {
+          window.clearTimeout(docObserverTimer)
+          docObserverTimer = 0
+        }
         docObserver?.disconnect()
         docObserver = null
       }
     })
     docObserver.observe(document.documentElement, { childList: true, subtree: true })
+    // 兜底超时：若 B 站改版导致 GRID_SEL 始终未命中，避免全树监听永久常驻
+    docObserverTimer = window.setTimeout(() => {
+      docObserverTimer = 0
+      docObserver?.disconnect()
+      docObserver = null
+    }, 10000)
   }
 
   // 栅格若在 SPA 导航中被整块替换，利用点击/可见性变化轻量触发复检，无需常驻全树 subtree 监听
@@ -258,14 +370,20 @@ function setupHomeMotion(): () => void {
   document.addEventListener('click', onNavCheck, true)
 
   return () => {
+    flushCardQueue()
     if (rafId) {
       cancelAnimationFrame(rafId)
       rafId = 0
+    }
+    if (docObserverTimer) {
+      window.clearTimeout(docObserverTimer)
+      docObserverTimer = 0
     }
     docObserver?.disconnect()
     bodyObserver?.disconnect()
     gridObserver?.disconnect()
     document.removeEventListener('pointerdown', onPointerDown, true)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
     document.removeEventListener('click', onNavCheck, true)
     for (const obs of popoverObservers.values())
       obs.disconnect()
@@ -282,13 +400,20 @@ export function setupHomeUi(): () => void {
     return () => {}
 
   ensureStyle()
-  document.documentElement.classList.add(ROOT)
+  const root = document.documentElement
+  root.classList.add(ROOT)
+  root.classList.toggle(ROOT_ANIM_FULL, get('homeAnimEnhance'))
+  const offConfig = onConfigChange((key, value) => {
+    if (key === 'homeAnimEnhance')
+      root.classList.toggle(ROOT_ANIM_FULL, value)
+  })
 
   const disposeRipple = installRipple(document, RIPPLE_SEL)
   const disposeMotion = setupHomeMotion()
 
   return () => {
-    document.documentElement.classList.remove(ROOT)
+    offConfig()
+    root.classList.remove(ROOT, ROOT_ANIM_FULL)
     document.getElementById(STYLE_ID)?.remove()
     disposeRipple()
     disposeMotion()

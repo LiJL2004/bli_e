@@ -292,7 +292,6 @@ function watchTheme() {
     })
   }
 
-  const head = document.head || document.documentElement
   const headObserver = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'attributes') {
@@ -307,12 +306,29 @@ function watchTheme() {
       }
     }
   })
-  headObserver.observe(head, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['href'],
-  })
+
+  // document_start 时 <head> 可能尚未创建；先仅监听 documentElement 直接子节点（无 subtree），
+  // 防止 headObserver 退化监听整棵 DOM 树
+  let headWaiter: MutationObserver | null = null
+  const observeHead = () => {
+    if (!document.head) return false
+    headObserver.observe(document.head, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['href'],
+    })
+    return true
+  }
+  if (!observeHead()) {
+    headWaiter = new MutationObserver(() => {
+      if (observeHead()) {
+        headWaiter?.disconnect()
+        headWaiter = null
+      }
+    })
+    headWaiter.observe(document.documentElement, { childList: true })
+  }
 
   const rootObserver = new MutationObserver(schedule)
   rootObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
@@ -331,6 +347,8 @@ function watchTheme() {
   document.addEventListener('visibilitychange', onVisibility)
 
   disposeWatch = () => {
+    headWaiter?.disconnect()
+    headWaiter = null
     headObserver.disconnect()
     rootObserver.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)

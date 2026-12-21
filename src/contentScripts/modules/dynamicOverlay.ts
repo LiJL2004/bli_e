@@ -884,12 +884,6 @@ export function setupDynamicOverlay(): () => void {  let ui: OverlayUi | null = 
     }
   }
 
-  function scheduleFrameReveal() {
-    for (const timer of revealTimers)
-      window.clearTimeout(timer)
-    revealTimers = [0, 400, 1200].map(delay => window.setTimeout(notifyFrameReveal, delay))
-  }
-
   function clearRevealTimers() {
     for (const timer of revealTimers)
       window.clearTimeout(timer)

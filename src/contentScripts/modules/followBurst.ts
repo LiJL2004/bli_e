@@ -110,6 +110,18 @@ function play(btn: HTMLElement, timers: Set<number>, celebrate: boolean): void {
   }
 }
 
+/** 根据按钮真实文案同步 data-blie-followed，解决 B 站文案先于 `.gray` 约 900ms 切换导致的闪色 */
+function syncFollowStateAttr(btn: Element | null): boolean {
+  if (!(btn instanceof HTMLElement))
+    return false
+  const txt = (btn.textContent || '').trim()
+  const followed = txt.includes('已关注') || txt.includes('互相关注')
+  const val = followed ? '1' : '0'
+  if (btn.dataset.blieFollowed !== val)
+    btn.dataset.blieFollowed = val
+  return followed
+}
+
 export function setupFollowBurst(): () => void {
   if (location.hostname !== HOST)
     return () => {}
@@ -125,6 +137,17 @@ export function setupFollowBurst(): () => void {
   let expect: 'follow' | 'unfollow' | null = null
   let expectUntil = 0
 
+  let btnMo: MutationObserver | null = null
+  const watchBtnText = (btn: HTMLElement | null) => {
+    btnMo?.disconnect()
+    btnMo = null
+    if (!btn)
+      return
+    syncFollowStateAttr(btn)
+    btnMo = new MutationObserver(() => syncFollowStateAttr(btn))
+    btnMo.observe(btn, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+  }
+
   const playOnce = (btn: HTMLElement, celebrate: boolean) => {
     const now = performance.now()
     if (now - lastPlayAt < 400)
@@ -135,7 +158,20 @@ export function setupFollowBurst(): () => void {
 
   const currentBtn = () => document.querySelector<HTMLElement>(BTN)
 
-  // ① 主路径：点击当帧就播，不等接口
+  let pollTimer: number | null = null
+  const stopPoll = () => {
+    if (pollTimer === null)
+      return
+    window.clearInterval(pollTimer)
+    pollTimer = null
+  }
+  const startPoll = () => {
+    if (pollTimer !== null)
+      return
+    pollTimer = window.setInterval(scan, POLL_MS)
+  }
+
+  // ① 主路径：点击当帧就播，不等接口；仅在点击后的 EXPECT_TTL 窗口内短时轮询兜底
   const onClick = (e: Event) => {
     const target = e.target as Element | null
     const btn = target?.closest?.(BTN) as HTMLElement | null
@@ -146,13 +182,12 @@ export function setupFollowBurst(): () => void {
     playOnce(btn, !followed)
     expect = followed ? 'unfollow' : 'follow'
     expectUntil = performance.now() + EXPECT_TTL
+    startPoll()
   }
   document.addEventListener('click', onClick, true)
 
-  // ② 兜底：覆盖键盘 / 脚本触发 / 我们没抓到的点击。轮询而不是 MutationObserver ——
-  //    空间页有无限动态流，盯整棵树等于每批变动都查一遍 DOM（spaceNav.ts 为此收口过）；
-  //    而按钮会被 Vue 整个换掉，盯旧节点等于盯空气。
-  const scan = () => {
+  // ② 短时兜底：仅在点击后的 EXPECT_TTL 窗口内运行，确认消费或超时即停，避免空间页常驻轮询
+  function scan() {
     if (document.hidden)
       return
     const btn = currentBtn()
@@ -161,31 +196,62 @@ export function setupFollowBurst(): () => void {
       // （实测 t=155ms），清掉的话接口回来时兜底那条会再播一遍
       watched = btn
       wasFollowed = isFollowed(btn)
+      watchBtnText(btn)
+      if (!expect)
+        stopPoll()
       return
     }
-    if (!btn)
+    if (!btn) {
+      if (!expect || performance.now() > expectUntil) {
+        expect = null
+        stopPoll()
+      }
       return
-    if (expect && performance.now() > expectUntil)
+    }
+    syncFollowStateAttr(btn)
+    if (expect && performance.now() > expectUntil) {
       expect = null
+      stopPoll()
+    }
 
     const now = isFollowed(btn)
     if (now === wasFollowed)
       return
 
     // 状态真的变了：这次变化如果是点击那条预期过的，说明反馈已经给过，只消费不重播
-    if (expect === (now ? 'follow' : 'unfollow'))
+    if (expect === (now ? 'follow' : 'unfollow')) {
       expect = null
-    else
+      stopPoll()
+    }
+    else {
       playOnce(btn, now)
+    }
     wasFollowed = now
   }
+
+  const onPageHide = () => stopPoll()
+  window.addEventListener('pagehide', onPageHide)
+
   // 首帧先记一次基线，别把「进页面时已经关注了」当成刚关注
   scan()
-  const poll = window.setInterval(scan, POLL_MS)
+
+  // 空间页顶部可能异步挂载按钮：短监听直到绑上 .space-follow-btn 即停
+  const rootMo = new MutationObserver(() => {
+    const btn = currentBtn()
+    if (btn && btn !== watched) {
+      watched = btn
+      wasFollowed = isFollowed(btn)
+      watchBtnText(btn)
+    }
+  })
+  rootMo.observe(document.documentElement, { childList: true, subtree: true })
 
   return () => {
     document.removeEventListener('click', onClick, true)
-    window.clearInterval(poll)
+    window.removeEventListener('pagehide', onPageHide)
+    stopPoll()
+    btnMo?.disconnect()
+    rootMo.disconnect()
     timers.forEach(t => window.clearTimeout(t))
     timers.clear()
   }

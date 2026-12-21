@@ -1515,6 +1515,10 @@ function restoreTags() {
  * 返回 false = 这一刻搬不了（找不到发送栏本体，或者控制栏中间那块正在重建），调用方要再试。
  */
 function moveSendingBar(): boolean {
+  // 网页全屏 / 全屏归 B 站自己管（ROOT_SEND_NATIVE）：它在切模式时会自己把发送栏搬进
+  // 控制栏中间，这时我们再 appendChild 就是跟它的 Vue patch 抢节点（快速来回切全屏 /
+  // 网页全屏时会把控制栏搅坏）。当成「无需处理」返回 true，让重试循环直接收工。
+  if (isPlayerFullscreen()) return true
   const bar = document.querySelector<HTMLElement>(SEND_BAR)
   // 发送栏还没渲染出来：没什么可搬的，但**必须继续重试**。
   // 搬的时刻提前到「播放器一挂上」之后，那时发送栏本体往往还晚到 100~300ms
@@ -1531,6 +1535,8 @@ function moveSendingBar(): boolean {
 
 /** 关掉开关时搬回播放器下面（B 站原本的位置） */
 function restoreSendingBar() {
+  // 网页全屏 / 全屏下发送栏是 B 站自己放进控制栏的，别把它搬回下面那条
+  if (isPlayerFullscreen()) return
   const area = document.querySelector<HTMLElement>(SEND_AREA)
   const bar = document.querySelector<HTMLElement>(`${CTRL_CENTER} ${SEND_BAR}`)
   if (!area || !bar) return
@@ -1548,6 +1554,8 @@ function restoreSendingBar() {
  */
 function pumpSendingBar() {
   if (!betaOn()) return
+  // 网页全屏 / 全屏整条交回 B 站：不搬、不重试、不重绑观察器
+  if (isPlayerFullscreen()) return
   const ok = moveSendingBar()
   watchSendingBar()
   watchWatching()
@@ -1561,6 +1569,7 @@ function pumpSendingBar() {
 
 /** 给发送栏开一个重试窗口，然后立刻搬一次 */
 function ensureSendingBar() {
+  if (isPlayerFullscreen()) return
   barRetryUntil = performance.now() + BAR_RETRY_MS
   pumpSendingBar()
 }
@@ -1785,11 +1794,68 @@ function stopDanmakuFontHeal() {
   stopDmMiniObserver()
 }
 
+let dmMotionBound = false
+let dmMotionTimer = 0
+
+function triggerDmSendMotion() {
+  if (!betaOn()) return
+  const bar = document.querySelector<HTMLElement>(`${CTRL_CENTER} .bpx-player-video-inputbar`)
+  const btn = bar?.querySelector<HTMLElement>('.bpx-player-dm-btn-send')
+  if (!bar || !btn) return
+  bar.classList.remove('is-sending')
+  btn.classList.remove('is-launched')
+  void bar.offsetWidth
+  bar.classList.add('is-sending')
+  btn.classList.add('is-launched')
+  if (dmMotionTimer) clearTimeout(dmMotionTimer)
+  dmMotionTimer = window.setTimeout(() => {
+    bar.classList.remove('is-sending')
+    btn.classList.remove('is-launched')
+    dmMotionTimer = 0
+  }, 600)
+}
+
+function onDmSendClick(e: Event) {
+  const target = e.target as Element | null
+  const btn = target?.closest?.(`${CTRL_CENTER} .bpx-player-dm-btn-send`)
+  if (!btn) return
+  const input = btn.closest('.bpx-player-video-inputbar')?.querySelector<HTMLInputElement>('.bpx-player-dm-input')
+  if (!input?.value.trim()) return
+  triggerDmSendMotion()
+}
+
+function onDmSendKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Enter' || e.isComposing) return
+  const target = e.target as HTMLInputElement | null
+  if (!target?.matches?.(`${CTRL_CENTER} .bpx-player-dm-input`)) return
+  if (!target.value.trim()) return
+  triggerDmSendMotion()
+}
+
+function bindDmSendMotion() {
+  if (dmMotionBound) return
+  document.addEventListener('click', onDmSendClick, true)
+  document.addEventListener('keydown', onDmSendKeydown, true)
+  dmMotionBound = true
+}
+
+function unbindDmSendMotion() {
+  if (dmMotionTimer) {
+    clearTimeout(dmMotionTimer)
+    dmMotionTimer = 0
+  }
+  if (!dmMotionBound) return
+  document.removeEventListener('click', onDmSendClick, true)
+  document.removeEventListener('keydown', onDmSendKeydown, true)
+  dmMotionBound = false
+}
+
 /**
  * 盯住这两个容器：进出全屏 / 网页全屏时 B 站自己会把发送栏搬来搬去，
  * 搬回外面（发送栏容器）我们就再挪进来。只订阅 childList，很便宜。
  */
 function watchSendingBar() {
+  bindDmSendMotion()
   const area = document.querySelector<HTMLElement>(SEND_AREA)
   const center = document.querySelector<HTMLElement>(CTRL_CENTER)
   if (!area || !center) return
@@ -1797,6 +1863,8 @@ function watchSendingBar() {
   barObserver?.disconnect()
   barTargets = [area, center]
   barObserver = new MutationObserver(() => {
+    // 网页全屏 / 全屏时 B 站自己会搬，别抢（见 moveSendingBar）
+    if (isPlayerFullscreen()) return
     if (rafBar) return
     rafBar = requestAnimationFrame(() => {
       rafBar = 0
@@ -1808,6 +1876,7 @@ function watchSendingBar() {
 }
 
 function unwatchSendingBar() {
+  unbindDmSendMotion()
   barObserver?.disconnect()
   barObserver = null
   barTargets = []
@@ -2344,8 +2413,9 @@ function handleScreenChange(screen: PlayerScreen) {
     if (effectiveViewportWidth(document.documentElement) !== lastVw) measure()
     else layoutUp()
   }
-  // 进出全屏时 B 站会把发送栏搬来搬去、控制栏还会整块重建 —— 每次都要重新接管一遍
-  ensureSendingBar()
+  // 进出全屏时 B 站会把发送栏搬来搬去、控制栏还会整块重建 —— 回到窗口态 / 宽屏要重新接管一遍。
+  // 网页全屏 / 全屏（send-native）整条归 B 站，不要去碰它的发送栏。
+  if (screen !== 'web' && screen !== 'full') ensureSendingBar()
 }
 
 /**
@@ -2480,11 +2550,26 @@ function guardEmbedAudio() {
     const want = target
     let retired = false
     let pollTimer = 0
+    let capTimer = 0
+
+    const removeTimerId = (id: number) => {
+      const idx = audioGuardTimers.indexOf(id)
+      if (idx !== -1) audioGuardTimers.splice(idx, 1)
+    }
 
     const retire = () => {
       if (retired) return
       retired = true
-      window.clearInterval(pollTimer)
+      if (pollTimer) {
+        window.clearInterval(pollTimer)
+        removeTimerId(pollTimer)
+        pollTimer = 0
+      }
+      if (capTimer) {
+        window.clearTimeout(capTimer)
+        removeTimerId(capTimer)
+        capTimer = 0
+      }
       video.removeEventListener('volumechange', onVolumeChange)
     }
 
@@ -2511,7 +2596,7 @@ function guardEmbedAudio() {
     // 同时巡回纠正「我们写的值后来被播放器改走」的情况。
     pollTimer = window.setInterval(align, AUDIO_GUARD_POLL_MS)
     audioGuardTimers.push(pollTimer)
-    const capTimer = window.setTimeout(() => {
+    capTimer = window.setTimeout(() => {
       align()
       retire()
     }, AUDIO_GUARD_CAP_MS)

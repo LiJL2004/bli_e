@@ -14,6 +14,13 @@ export async function getManifest() {
     '*://m.bilibili.com/*',
   ]
 
+  // 仅悬浮窗可能嵌入的路由需要进子帧（blie_embed），避免在其余页面的广告/登录 iframe 里加载完整脚本
+  const EMBED_ROUTES = [
+    '*://www.bilibili.com/video/*',
+    '*://t.bilibili.com/*',
+    '*://www.bilibili.com/opus/*',
+  ]
+
   const manifest: Manifest.WebExtensionManifest = {
     manifest_version: 3,
     // 声明默认语言后，商店会按包内 _locales 识别语言；否则只会被当成「英语(美国)」，
@@ -59,35 +66,33 @@ export async function getManifest() {
     host_permissions: HOST_PERMISSIONS,
     content_scripts: [
       {
-        // 页面世界的「请求闸门」：掐掉 B 站的埋点上报与广告投放请求（见 extension/guard.js
-        // 顶部那一大段注释）。**必须是 `world: 'MAIN'`**：
-        //   · 隔离世界（内容脚本）改 `navigator.sendBeacon` / `fetch` / `XHR` 对页面无效；
-        //   · 往页面里塞 inline `<script>` 会被**扩展自己的 CSP**（`script-src 'self'`）挡掉，
-        //     实测控制台报 "Executing inline script violates the following Content Security
-        //     Policy directive"，补丁一次都没装上（1.2.0 v003 踩过）。
-        // `guard.js` 是手写在 `extension/` 里的，不走构建：`pnpm clear` 只删 `dist` 与
-        // `manifest.json`，不会碰它；`pack-edge.mjs` 整个 `extension/` 一起打包，会带走。
         matches: SITES.bilibili,
-        exclude_matches: EXCLUDE,
+        exclude_matches: [...EXCLUDE, ...EMBED_ROUTES],
         js: ['guard.js'],
         run_at: 'document_start',
         world: 'MAIN',
-        // 「动态悬浮窗」里的视频页是**跨源 iframe**，B 站的图片查看器（PhotoSwipe 实例）
-        // 就建在那一帧里 —— §11 要读 `window.pswp` 就必须进到那一帧，否则悬浮窗里的
-        // 评论区图片永远是 B 站原版样式（1.2.6 v005 用户报的）。
-        // guard.js 自己会判帧：只有顶层文档和带 `blie_embed` 的那一帧干活，
-        // B 站自己的其它 iframe（广告 / 登录框 / 播放器）第一行就 return。
+        all_frames: false,
+      },
+      {
+        // 「动态悬浮窗」里的视频页 / 动态页可能是跨源 iframe，guard.js §11 需进入对应帧
+        matches: EMBED_ROUTES,
+        js: ['guard.js'],
+        run_at: 'document_start',
+        world: 'MAIN',
         all_frames: true,
       },
       {
         matches: SITES.bilibili,
-        exclude_matches: EXCLUDE,
+        exclude_matches: [...EXCLUDE, ...EMBED_ROUTES],
         js: ['dist/contentScripts/index.global.js'],
         run_at: 'document_start',
-        // 播放页在「动态悬浮窗」里是**跨源 iframe**（t.bilibili.com 嵌 www.bilibili.com），
-        // 父页面读不到它的文档 —— 去掉右栏推荐、按我们版本排版只能由 iframe 里的自己来做。
-        // 只有 index.ts 认出 `blie_embed=1` 的那一帧才会干活，B 站自己的 iframe
-        // （广告 / 登录框 / 播放器）一个模块都不装，见 index.ts 顶部的 IS_TOP / IS_EMBED。
+        all_frames: false,
+      },
+      {
+        // 仅在可能被 blie_embed 嵌入的路由启用 all_frames，防止其它页面的 iframe 重复解析大包
+        matches: EMBED_ROUTES,
+        js: ['dist/contentScripts/index.global.js'],
+        run_at: 'document_start',
         all_frames: true,
       },
     ],

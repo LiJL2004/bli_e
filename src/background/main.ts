@@ -46,4 +46,5 @@ browser.runtime.onMessage.addListener((msg: unknown, sender: any, sendResponse: 
   // 必须给个回执：不回的话内容脚本那边收到的是「message port closed」的 lastError，
   // 于是又走一遍 window.open 兜底 —— 同一个页面被打开两次。
   sendResponse({ ok: true })
+  return undefined
 })

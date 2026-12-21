@@ -61,6 +61,8 @@ const ROOT_EDGE = 'bili-elite-tb-edge'
 /** 个人空间页专用形态（1.3.0 v028）：顶栏不吸顶（绝对定位随页面滚走）、底色固定为页面背景色 */
 const ROOT_SPACE = 'bili-elite-tb-space'
 const HISTORY_KEY = 'bili-elite-search-history'
+const HOT_KEY = 'bili-elite-search-hot'
+const HOT_REFRESH_MIN_MS = 460
 /**
  * 历史最多存多少条（1.2.4 v013：10 → 100）。
  *
@@ -122,6 +124,7 @@ interface BarEls {
   histories: HTMLElement
   historyList: HTMLElement
   hot: HTMLElement
+  hotRefresh: HTMLButtonElement
   hotCols: HTMLElement[]
   suggest: HTMLElement
   suggestList: HTMLElement
@@ -134,11 +137,21 @@ interface BarEls {
 
 let els: BarEls | null = null
 let user: UserInfo | null = null
-let hotWords: string[] | null = null
+interface HotItem {
+  keyword: string
+  showName: string
+  icon?: string
+}
+
+let hotWords: HotItem[] | null = null
+let lastHotTs = 0
+let hotRefreshing = false
+let hotCheckedInTab = false
+let hotSyncTimer: number | null = null
 let historyWords: string[] | null = null
 /** 历史写失败只提示一次（扩展上下文失效后每次搜索都会失败，别刷屏） */
 let historyWriteWarned = false
-/** `chrome.storage.local` 的历史变更监听，卸载时摘掉（见 watchHistory） */
+/** `chrome.storage.local` 的历史与热搜变更监听，卸载时摘掉（见 watchHistory） */
 let historyUnwatch: (() => void) | null = null
 let panelHtmlPromise: Promise<string> | null = null
 let panelFilled = false
@@ -229,7 +242,7 @@ function markup(): string {
           <div class="tb-sp-histories"><div class="tb-sp-history-list"></div></div>
         </div>
         <div class="tb-sp-hot" hidden>
-          <div class="tb-sp-head"><span class="tb-sp-title">bilibili热搜</span></div>
+          <div class="tb-sp-head"><span class="tb-sp-title">bilibili热搜</span><button class="tb-sp-hot-refresh" type="button" aria-label="刷新热搜"><svg class="tb-sp-hot-refresh-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg><span>刷新</span></button></div>
           <div class="tb-sp-hot-cols">
             <div class="tb-sp-hot-col"></div>
             <div class="tb-sp-hot-col"></div>
@@ -376,14 +389,99 @@ function adoptHistory(raw: unknown) {
   if (els && els.search.classList.contains('is-open') && !els.input.value.trim()) renderHistory()
 }
 
+function normalizeHotItem(raw: unknown): HotItem | null {
+  if (typeof raw === 'string') {
+    const text = raw.trim()
+    return text ? { keyword: text, showName: text } : null
+  }
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as { keyword?: unknown, showName?: unknown, show_name?: unknown, icon?: unknown }
+  const showName = String(obj.showName || obj.show_name || obj.keyword || '').trim()
+  if (!showName) return null
+  const keyword = String(obj.keyword || showName).trim() || showName
+  let icon = typeof obj.icon === 'string' ? obj.icon.trim() : ''
+  if (icon.startsWith('//')) icon = `https:${icon}`
+  else if (icon.startsWith('http://')) icon = `https://${icon.slice(7)}`
+  return icon ? { keyword, showName, icon } : { keyword, showName }
+}
+
+function parseHotList(rawList: unknown): HotItem[] {
+  if (!Array.isArray(rawList)) return []
+  return rawList.map(normalizeHotItem).filter((v): v is HotItem => v !== null).slice(0, 10)
+}
+
+function parseHotSnapshot(raw: unknown): { list: HotItem[], ts: number } | null {
+  if (Array.isArray(raw)) {
+    const list = parseHotList(raw)
+    return list.length ? { list, ts: 0 } : null
+  }
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as { list?: unknown, ts?: unknown }
+  const list = parseHotList(obj.list)
+  const ts = typeof obj.ts === 'number' && Number.isFinite(obj.ts) ? obj.ts : 0
+  return list.length ? { list, ts } : null
+}
+
+function readHotCache(): Promise<{ list: HotItem[], ts: number } | null> {
+  return new Promise((resolve) => {
+    const store = localStore()
+    if (!store?.get) {
+      resolve(null)
+      return
+    }
+    try {
+      store.get([HOT_KEY], (all: Record<string, unknown>) => {
+        resolve(parseHotSnapshot(all?.[HOT_KEY]))
+      })
+    }
+    catch {
+      resolve(null)
+    }
+  })
+}
+
+function writeHotCache(list: HotItem[], ts: number) {
+  if (!list.length) return
+  try {
+    localStore()?.set?.({ [HOT_KEY]: { list: list.slice(0, 10), ts } })
+  }
+  catch {
+    /* 上下文已失效或写入失败时保留内存状态 */
+  }
+}
+
+function isSameHotList(a: HotItem[] | null, b: HotItem[]): boolean {
+  return !!a && a.length === b.length && a.every((v, i) => v.keyword === b[i].keyword && v.showName === b[i].showName && (v.icon || '') === (b[i].icon || ''))
+}
+
+function adoptHot(raw: unknown) {
+  const snap = parseHotSnapshot(raw)
+  if (!snap) return
+  if (snap.ts > 0 && snap.ts < lastHotTs) return
+  if (isSameHotList(hotWords, snap.list) && snap.ts === lastHotTs) return
+  hotWords = snap.list
+  if (snap.ts > 0) lastHotTs = snap.ts
+  if (!els) return
+  const visible = els.search.classList.contains('is-open') && !els.input.value.trim()
+  if (!visible) {
+    fillHot(snap.list)
+    return
+  }
+  // 如果不是当前标签页自己刚刚点击触发的刷新，也给其它标签页补一段轻柔的模糊流动过渡
+  if (!hotRefreshing) {
+    applyHotWithFlow(snap.list)
+  }
+}
+
 function watchHistory() {
   if (historyUnwatch) return
   try {
     const onChanged = chromeApi()?.storage?.onChanged
     if (!onChanged?.addListener) return
     const listener = (changes: Record<string, any>, ns: string) => {
-      if (ns !== 'local' || !changes || !(HISTORY_KEY in changes)) return
-      adoptHistory(changes[HISTORY_KEY]?.newValue)
+      if (ns !== 'local' || !changes) return
+      if (HISTORY_KEY in changes) adoptHistory(changes[HISTORY_KEY]?.newValue)
+      if (HOT_KEY in changes) adoptHot(changes[HOT_KEY]?.newValue)
     }
     onChanged.addListener(listener)
     historyUnwatch = () => {
@@ -417,10 +515,13 @@ function pushHistory(keyword: string) {
 
 /** 一行可被方向键选中的条目。`.tb-sp-row` 是「可选中」的唯一标记（见 visibleRows），
  *  三种形态（历史药丸 / 热搜两栏 / 联想单列）各自再挂一个类做排版。 */
-function rowHtml(keyword: string, opts: { rank?: number, hot?: boolean, keywordForHighlight?: string } = {}): string {
-  const rank = opts.rank ? `<span class="tb-sp-rank">${opts.rank}</span>` : ''
+function rowHtml(keyword: string, opts: { rank?: number, hot?: boolean, label?: string, icon?: string, keywordForHighlight?: string } = {}): string {
+  const rankCls = opts.hot && opts.rank && opts.rank <= 3 ? `tb-sp-rank is-rank-${opts.rank}` : 'tb-sp-rank'
+  const rank = opts.rank ? `<span class="${rankCls}">${opts.rank}</span>` : ''
   const cls = opts.hot ? 'tb-sp-row is-hot' : 'tb-sp-row'
-  return `<a class="${cls}" href="${SEARCH_URL}?keyword=${encodeURIComponent(keyword)}" data-kw="${escapeHtml(keyword)}">${rank}<span class="tb-sp-text">${highlight(keyword, opts.keywordForHighlight || '')}</span></a>`
+  const text = opts.label || keyword
+  const badge = opts.hot && opts.icon ? `<img class="tb-sp-hot-icon" src="${escapeHtml(opts.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''
+  return `<a class="${cls}" href="${SEARCH_URL}?keyword=${encodeURIComponent(keyword)}" data-kw="${escapeHtml(keyword)}">${rank}<span class="tb-sp-text">${highlight(text, opts.keywordForHighlight || '')}</span>${badge}</a>`
 }
 
 /** 历史词条：药丸标签，悬停时右上角浮出删除按钮（原版是 absolute 挂在右上角外侧，
@@ -466,7 +567,9 @@ function syncSearchHeight() {
   if (!els || !els.search.classList.contains('is-open')) return
   const inner = els.panel.querySelector<HTMLElement>('.tb-sp-inner')
   const h = inner ? inner.offsetHeight : 0
-  els.search.style.setProperty('--tb-sp-open-h', `${44 + h}px`)
+  const next = `${44 + h}px`
+  if (els.search.style.getPropertyValue('--tb-sp-open-h') !== next)
+    els.search.style.setProperty('--tb-sp-open-h', next)
 }
 
 function renderHistory() {
@@ -486,19 +589,94 @@ function renderHistory() {
  * 所以这里手动按奇偶分发，而不是靠 CSS 多列 —— 多列会把 DOM 顺序和视觉顺序拆开，
  * 方向键上下就会在左右栏之间乱跳。
  */
-function fillHot(list: string[]) {
+function fillHot(list: HotItem[]) {
   if (!els) return
-  const sig = list.join('\0')
+  const sig = list.map(item => `${item.keyword}|${item.showName}|${item.icon || ''}`).join('\0')
   if (sig === lastHotSig && els.hotCols[0]?.childElementCount) return
   lastHotSig = sig
   const cols = els.hotCols
   cols.forEach((col) => {
     col.innerHTML = ''
   })
-  list.forEach((kw, i) => {
+  list.forEach((item, i) => {
     const col = cols[Math.min(i % cols.length, cols.length - 1)]
-    col.insertAdjacentHTML('beforeend', rowHtml(kw, { rank: i + 1, hot: true }))
+    col.insertAdjacentHTML('beforeend', rowHtml(item.keyword, { rank: i + 1, hot: true, label: item.showName, icon: item.icon }))
   })
+}
+
+async function fetchHotWords(): Promise<HotItem[] | null> {
+  try {
+    const res = await fetch('https://api.bilibili.com/x/web-interface/search/square?limit=10&platform=web', {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+    const json = await res.json()
+    return parseHotList(json?.data?.trending?.list)
+  }
+  catch {
+    return null
+  }
+}
+
+function applyHotWithFlow(list: HotItem[]) {
+  if (!els) return
+  const visible = els.search.classList.contains('is-open') && !els.input.value.trim()
+  if (!visible) {
+    fillHot(list)
+    return
+  }
+  if (hotSyncTimer !== null) window.clearTimeout(hotSyncTimer)
+  els.hot.classList.add('is-refreshing')
+  hotSyncTimer = window.setTimeout(() => {
+    hotSyncTimer = null
+    if (!els) return
+    fillHot(hotWords || [])
+    els.hot.hidden = !!els.input.value.trim() || (hotWords || []).length === 0
+    els.hot.classList.remove('is-refreshing')
+    els.hot.classList.remove('is-hot-flow-in')
+    void els.hot.offsetWidth
+    els.hot.classList.add('is-hot-flow-in')
+    syncSearchHeight()
+  }, 220)
+}
+
+async function refreshHot() {
+  if (!els || hotRefreshing) return
+  hotCheckedInTab = true
+  hotRefreshing = true
+  if (hotSyncTimer !== null) {
+    window.clearTimeout(hotSyncTimer)
+    hotSyncTimer = null
+  }
+  els.hot.classList.remove('is-hot-flow-in')
+  els.hot.classList.add('is-refreshing')
+  els.hotRefresh.disabled = true
+  const startedAt = Date.now()
+  const fetched = await fetchHotWords()
+  const elapsed = Date.now() - startedAt
+  if (elapsed < HOT_REFRESH_MIN_MS) {
+    await new Promise(resolve => window.setTimeout(resolve, HOT_REFRESH_MIN_MS - elapsed))
+  }
+  hotRefreshing = false
+  if (!els) return
+  els.hotRefresh.disabled = false
+  if (fetched && fetched.length > 0) {
+    const ts = Date.now()
+    hotWords = fetched
+    lastHotTs = ts
+    writeHotCache(fetched, ts)
+    fillHot(fetched)
+  }
+  else if (!hotWords) {
+    hotWords = []
+    fillHot([])
+  }
+  els.hot.classList.remove('is-refreshing')
+  // 重新触发波浪流入动效
+  void els.hot.offsetWidth
+  els.hot.classList.add('is-hot-flow-in')
+  els.hot.hidden = !!els.input.value.trim() || (hotWords || []).length === 0
+  syncSearchHeight()
 }
 
 async function renderHot() {
@@ -507,31 +685,63 @@ async function renderHot() {
     els.hot.hidden = !!els.input.value.trim() || hotWords.length === 0
     fillHot(hotWords)
     syncSearchHeight()
+    // 本标签页已经自动检查过一次，后续再开面板直接复用当前热搜
+    if (hotCheckedInTab) return
+  }
+  else {
+    els.hot.hidden = false
+    // 先读跨标签页共享的最新热搜缓存：首帧立刻有内容，不闪「加载中…」
+    const cached = await readHotCache()
+    if (!els) return
+    if (cached && cached.list.length > 0) {
+      if (hotWords === null || cached.ts >= lastHotTs) {
+        hotWords = cached.list
+        if (cached.ts > 0) lastHotTs = cached.ts
+      }
+      fillHot(hotWords || [])
+      els.hot.hidden = !!els.input.value.trim() || (hotWords || []).length === 0
+      syncSearchHeight()
+    }
+    if (hotCheckedInTab) return
+  }
+  // 每个新标签页首次打开搜索面板时刷新一次热搜；若有更新再同步给所有标签页
+  hotCheckedInTab = true
+  const hadList = !!(hotWords && hotWords.length > 0)
+  if (!hadList) {
+    // 「加载中」只放在左栏：两栏各放一份会并排出现两条一样的提示
+    els.hotCols.forEach((col, i) => {
+      col.innerHTML = i === 0 ? '<div class="tb-sp-empty">热搜加载中…</div>' : ''
+    })
+  }
+  const tsBefore = lastHotTs
+  const fetched = await fetchHotWords()
+  if (!els || hotRefreshing || lastHotTs > tsBefore) return
+  if (fetched && fetched.length > 0) {
+    if (!isSameHotList(hotWords, fetched)) {
+      const ts = Date.now()
+      hotWords = fetched
+      lastHotTs = ts
+      writeHotCache(fetched, ts)
+      if (hadList) {
+        applyHotWithFlow(fetched)
+      }
+      else {
+        fillHot(fetched)
+        els.hot.hidden = !!els.input.value.trim() || fetched.length === 0
+        syncSearchHeight()
+      }
+    }
     return
   }
-  els.hot.hidden = false
-  // 「加载中」只放在左栏：两栏各放一份会并排出现两条一样的提示
-  els.hotCols.forEach((col, i) => {
-    col.innerHTML = i === 0 ? '<div class="tb-sp-empty">热搜加载中…</div>' : ''
-  })
-  try {
-    const res = await fetch('https://api.bilibili.com/x/web-interface/search/square?limit=10&platform=web', { credentials: 'include' })
-    const json = await res.json()
-    const list = json?.data?.trending?.list
-    hotWords = Array.isArray(list)
-      ? list.map((item: any) => String(item?.show_name || item?.keyword || '')).filter(Boolean).slice(0, 10)
-      : []
-  }
-  catch {
+  if (!hadList) {
     hotWords = []
+    fillHot([])
+    // 热搜是异步回来的：等它落地时用户可能已经在输入了。这时只能把内容填进去、
+    // **不能**把热搜重新露出来 —— 否则「联想 + 热搜」两段同时可见，
+    // 方向键会跑到看不见的那一段里去（实测按一下选中了热搜第一条）
+    els.hot.hidden = !!els.input.value.trim()
+    syncSearchHeight()
   }
-  if (!els) return
-  fillHot(hotWords || [])
-  // 热搜是异步回来的：等它落地时用户可能已经在输入了。这时只能把内容填进去、
-  // **不能**把热搜重新露出来 —— 否则「联想 + 热搜」两段同时可见，
-  // 方向键会跑到看不见的那一段里去（实测按一下选中了热搜第一条）
-  els.hot.hidden = !!els.input.value.trim() || (hotWords || []).length === 0
-  syncSearchHeight()
 }
 
 /**
@@ -1448,6 +1658,8 @@ function isEdgePage(): boolean {
   // 但用户要求顶栏和视频页保持同一条边 —— 顶栏是全局导航，不跟着某一栏走。
   if (host === 't.bilibili.com') return true
   if (host === 'search.bilibili.com') return true
+  // 个人空间页（1.3.0 v033）：与首页 / 动态 / 搜索 / 播放页保持同一条左右留白（--bili-edge）
+  if (host === 'space.bilibili.com') return true
   if (host !== 'www.bilibili.com') return false
   const path = location.pathname
   // `/list/` 是播放列表页（收藏夹「播放全部」打开的那个），1.2.6 v013 起也走我们的
@@ -1518,11 +1730,16 @@ function onKeyDown(event: KeyboardEvent) {
 function onPanelClick(event: Event) {
   if (!els) return
   const node = event.target as HTMLElement | null
-  // 「清空」与单条删除都在面板里，统一走这里的事件委托
+  // 「清空」、热搜「刷新」与单条删除都在面板里，统一走这里的事件委托
   if (node?.closest('.tb-sp-clear')) {
     event.preventDefault()
     writeHistory([])
     renderHistory()
+    return
+  }
+  if (node?.closest('.tb-sp-hot-refresh')) {
+    event.preventDefault()
+    void refreshHot()
     return
   }
   const del = node?.closest<HTMLElement>('.tb-sp-chip-del')
@@ -1727,8 +1944,10 @@ function unbind() {
   document.removeEventListener('visibilitychange', onVisible)
   if (suggestTimer !== null) window.clearTimeout(suggestTimer)
   if (unreadTimer !== null) window.clearTimeout(unreadTimer)
+  if (hotSyncTimer !== null) window.clearTimeout(hotSyncTimer)
   suggestTimer = null
   unreadTimer = null
+  hotSyncTimer = null
   if (popOpenTimer !== null) window.clearTimeout(popOpenTimer)
   if (popCloseTimer !== null) window.clearTimeout(popCloseTimer)
   popOpenTimer = null
@@ -1757,6 +1976,7 @@ function mount() {
     histories: q<HTMLElement>('.tb-sp-histories')!,
     historyList: q<HTMLElement>('.tb-sp-history-list')!,
     hot: q<HTMLElement>('.tb-sp-hot')!,
+    hotRefresh: q<HTMLButtonElement>('.tb-sp-hot-refresh')!,
     hotCols: Array.from(host.querySelectorAll<HTMLElement>('.tb-sp-hot-col')),
     suggest: q<HTMLElement>('.tb-sp-suggest')!,
     suggestList: q<HTMLElement>('.tb-sp-suggest-list')!,
@@ -1863,6 +2083,7 @@ const TOPBAR_RIPPLE = [
   '.tb-search-btn', // 搜索栏右侧那颗圆键
   '.tb-search-clear', // 搜索栏里那颗清空叉（1.2.7 v002）
   '.tb-sp-clear', // 历史区「清空」
+  '.tb-sp-hot-refresh', // 热搜区「刷新」
   '.tb-sp-chip', // 历史词条胶囊
   '.tb-sp-row', // 热搜 / 联想行
 ].join(',')

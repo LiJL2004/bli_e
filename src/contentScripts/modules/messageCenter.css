@@ -732,6 +732,79 @@ html.bili-elite-msg-opt .interaction-item__right {
   border-bottom: none !important;
 }
 
+/* 8.8 二级页的「新增」相关分区与分割线（1.3.1）
+   收到的赞在出现新赞时会多出一个「最新」分区，和「累计」并排成两个
+   `.message-section.love-section`；回复我的 / @ 我的则会在新消息与旧消息之间插一条
+   「上次看到这里」分割线（`.reply-divider` / `.at-divider` > `.message-divider`）。
+
+   ## 那些「奇奇怪怪的线」从哪来
+
+   1. `.message-section` 自己也带 `message-box-shadow`（B 站原版把每个分区当成一张白卡：
+      白底 + 4px 圆角 + 蓝色投影 `0 2px 4px #7992b98a`）。卡片化之后白底和圆角被外层
+      白卡吃掉看不出来，但**蓝色投影还在** —— 每个分区底部都会多出一条横贯整宽的蓝线，
+      两个分区时最明显（第一张卡片下面一条、页面底部一条）。消息设置页的 `.config-content`
+      也是同一批 `.message-section.message-box-shadow`，一起被这道投影画出蓝线。
+      分区自己的盒子一律抹平，只留外层白卡。
+   2. `.message-section__header` 原版是 48 高 + 通栏 `border-bottom: 1px solid var(--line_regular)`。
+      卡片有 8px 左右外边距，这条线却从白卡最左一路划到最右、压过卡片边距，看着像
+      「卡片上面多了一根莫名其妙的横线」。改成不带底边线的 M3 小节标签：36 高、左右 22px
+      （= 卡片 8px 外边距 + 14px 内边距，与卡片文字左对齐）、弱化字色；「最新」那节
+      （`.love-section:first-child`，只有它会有标题）前面加一颗主色小圆点做提示。
+   3. 「上次看到这里」分割线：`.message-divider::before/::after` 是 `var(--line_regular)` 的
+      深灰通栏线，`.reply-divider` / `.at-divider` 只有 16px 内边距 —— 同样横贯整宽、
+      比卡片描边重得多。改成与卡片内容同宽的浅色细线 + 中间一枚 Tonal 胶囊标签。 */
+
+html.bili-elite-msg-opt .message-section.message-box-shadow {
+  background-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html.bili-elite-msg-opt .message-section__header {
+  height: 36px;
+  padding: 0 22px;
+  border-bottom: none;
+  color: var(--blie-msg-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* 两个分区之间：B 站 `.message-section:not(:first-child){margin-top:10px}` 与上一张卡片的
+   8px 下边距叠加后空得偏大，收到 2px（只动 love 页，别改消息设置页的分组间距）。 */
+html.bili-elite-msg-opt .love-section:not(:first-child) {
+  margin-top: 2px;
+}
+
+/* 「最新」的提示圆点：只有「最新」这一节会有 `.message-section__header`（没有新赞时
+   「累计」的 title 为空、不渲染标题行），所以用 `:first-child` 就能准确命中它。 */
+html.bili-elite-msg-opt .message-content__inner > .love-section:first-child > .message-section__header::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background-color: var(--blie-msg-accent);
+}
+
+html.bili-elite-msg-opt :is(.reply-divider, .at-divider) {
+  padding: 2px 22px 10px;
+}
+
+html.bili-elite-msg-opt .message-divider::before,
+html.bili-elite-msg-opt .message-divider::after {
+  background-color: var(--blie-msg-border) !important;
+}
+
+html.bili-elite-msg-opt .message-divider__inner {
+  margin: 0 10px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background-color: var(--blie-msg-surface-alt);
+  color: var(--blie-msg-muted);
+  font-size: 12px;
+}
+
 html.bili-elite-msg-opt :is(.interaction-item, .notify-item):hover {
   transform: translateY(-2px);
 }

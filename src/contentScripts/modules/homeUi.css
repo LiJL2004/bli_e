@@ -94,13 +94,49 @@ html.bili-elite-home-ui picture.bili-video-card__cover {
 
    注意过渡只写在 .is-loaded 上：首屏就已经 complete 的图（缓存命中）直接加 .is-loaded，
    值没变化 → 不会触发过渡，刷新时不会整屏封面一起淡入。 */
+/* 图片未到达时，封面容器保留多色骨架柔光底，绝不露出突兀灰底或白底 */
+html.bili-elite-home-ui picture.bili-video-card__cover:has(img.is-loading) {
+  background-color: #edf2fa;
+  background-image: linear-gradient(
+    120deg,
+    #edf2fa 0%,
+    rgba(168, 199, 250, 0.38) 36%,
+    rgba(212, 196, 255, 0.32) 58%,
+    rgba(186, 230, 255, 0.34) 76%,
+    #edf2fa 100%
+  );
+}
+
+html.bili-elite-home-ui.bili-elite-night picture.bili-video-card__cover:has(img.is-loading) {
+  background-color: #22262e;
+  background-image: linear-gradient(
+    120deg,
+    #22262e 0%,
+    rgba(102, 166, 255, 0.22) 38%,
+    rgba(160, 130, 245, 0.18) 60%,
+    rgba(110, 200, 240, 0.16) 78%,
+    #22262e 100%
+  );
+}
+
+/* 图片未到达时同步藏掉暗色角标层（.bili-video-card__mask），避免黑底+播放量直接压在浅蓝骨架上发灰 */
+html.bili-elite-home-ui .bili-video-card__image:has(img.is-loading) .bili-video-card__mask {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
 html.bili-elite-home-ui .bili-video-card__cover img.is-loading {
   opacity: 0;
 }
 
 html.bili-elite-home-ui .bili-video-card__cover img.is-loaded {
   opacity: 1;
-  transition: opacity 200ms var(--bili-ease-out, cubic-bezier(0.05, 0.7, 0.1, 1));
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 卡片交接期（wait / in）由外层封面容器统一驱动交叉溶解，关掉 img 自己的二次过渡以免与 mask 错拍 */
+html.bili-elite-home-ui :is(.blie-home-card-wait, .blie-home-card-in) .bili-video-card__cover img.is-loaded {
+  transition: none !important;
 }
 
 /* 封面不再做悬停缩放（v065 按用户要求撤掉）：
@@ -272,15 +308,460 @@ html.bili-elite-home-ui .bili-video-card__no-interest .revert-btn:hover {
   background-color: var(--bili-card-fill-active);
 }
 
-/* 8. 骨架占位圆角同步（仅加载态，不加呼吸或扫光） */
+/* 8. 骨架占位圆角与双档动效（1.3.0 v041）：
+   - 默认（关闭「首页动画增强」）：轻量纯合成层 opacity 呼吸，开销最低；
+   - 满血（开启「首页动画增强」，html.bili-elite-home-anim-full）：
+     使用 GPU 合成层 transform: translate3d 驱动斜向流动扫光（替代 CPU 重绘的 background-position），
+     搭配 4px 轻量柔焦浮现（卷积核面积仅为 8px 的 1/4），保留完整光感与扫光并大幅减负。 */
+@keyframes blie-gemini-breath {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes blie-gemini-sweep {
+  0% { transform: translate3d(-120%, 0, 0); }
+  100% { transform: translate3d(120%, 0, 0); }
+}
+
 html.bili-elite-home-ui .bili-video-card__skeleton:not(.hide) .bili-video-card__skeleton--cover,
 html.bili-elite-home-ui .floor-skeleton,
+html.bili-elite-home-ui .floor-skeleton .skeleton-item.cover,
 html.bili-elite-home-ui .bili-live-card__skeleton {
   border-radius: var(--blie-hui-radius);
 }
 
+/* 8.0 夜间模式统一去掉骨架外框灰底（1.3.1 v016）：
+   夜间模式下真实卡片等待态（.blie-home-card-wait）外层透明、仅浮现多色封面与 3 条细条，
+   而骨架格此前继承了 night.css §5.1 的 6% 白底，同屏出现「无灰」和「有灰」两种状态。
+   这里统一压成透明无灰底，保留透明边框避免露出 B 站原生白边。 */
+html.bili-elite-home-ui.bili-elite-night.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor):has(.bili-video-card__skeleton:not(.hide), .floor-skeleton, .bili-live-card__skeleton:not(.hide)),
+html.bili-elite-home-ui.bili-elite-night.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor > *:has(.floor-skeleton, .bili-live-card__skeleton:not(.hide)),
+html.bili-elite-home-ui.bili-elite-night.bili-elite-home-opt .bili-elite-skeleton-fill__cell,
+html.bili-elite-home-ui.bili-elite-night.bili-elite-home-opt .bili-elite-ghost-fill__cell,
+html.bili-elite-home-ui.bili-elite-night.bili-elite-home-opt .bili-elite-cell-blank,
+html.bili-elite-home-ui.bili-elite-night.bili-elite-home-opt :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > .load-more-anchor::before {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* 8.0.1 楼层骨架卡（.floor-card.floor-skeleton）几何归一化（1.3.1 v015）：
+   B 站原生楼层卡带层叠偏置（.layer）与右/下内边距，封面宽于 100% 不到、底部只有 2 条细条，
+   在深色 6% 白底上会露出一圈明显的灰框。这里统一摘掉层叠壳、清零内外边距，
+   并把封面拉满 100%（16:9）与补齐第 3 条底条，使其与旁边视频骨架完全一致。 */
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-card.floor-skeleton,
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-card.floor-skeleton > .floor-card-inner,
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton {
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  box-sizing: border-box !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-card.floor-skeleton .layer {
+  display: none !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item.cover {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: var(--blie-hui-radius) !important;
+  box-sizing: border-box !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item:not(.cover) {
+  height: 14px !important;
+  margin: 14px 0 0 !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  box-sizing: border-box !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item.cover + .skeleton-item:not(.cover) {
+  width: 96% !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton .skeleton-item.cover + .skeleton-item:not(.cover) + .skeleton-item:not(.cover) {
+  width: 68% !important;
+  margin-top: 8px !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton::after {
+  content: '';
+  display: block;
+  width: 45%;
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 6px;
+}
+
+/* 8.0.2 统一视频/直播骨架底部 3 条细条几何尺寸（1.3.1 v017）：
+   对齐 .blie-home-card-wait 的纤细圆角比例（14px / 14px / 12px，圆角 6px，宽 96% / 68% / 45%），
+   避免日/夜间模式下原生骨架粗方条与等待态细圆条同屏割裂。 */
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(.bili-video-card__skeleton--text, .bili-live-card__skeleton--text) {
+  height: 14px !important;
+  width: 96% !important;
+  margin: 4px 0 0 !important;
+  border-radius: 6px !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(.bili-video-card__skeleton--text.short, .bili-live-card__skeleton--text.short) {
+  width: 68% !important;
+  margin-top: 8px !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(.bili-video-card__skeleton--light, .bili-live-card__skeleton--light) {
+  height: 12px !important;
+  width: 45% !important;
+  margin: 10px 0 0 !important;
+  border-radius: 6px !important;
+}
+
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+  .bili-video-card__skeleton--cover,
+  .bili-video-card__skeleton--text,
+  .bili-video-card__skeleton--light,
+  .bili-live-card__skeleton--cover,
+  .bili-live-card__skeleton--text,
+  .bili-live-card__skeleton--light,
+  .floor-skeleton .skeleton-item
+),
+html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton::after {
+  position: relative;
+  overflow: hidden;
+  background-color: #edf2fa !important;
+  background-image: linear-gradient(
+    120deg,
+    #edf2fa 0%,
+    rgba(168, 199, 250, 0.36) 36%,
+    rgba(212, 196, 255, 0.30) 58%,
+    rgba(186, 230, 255, 0.32) 76%,
+    #edf2fa 100%
+  ) !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  animation: blie-gemini-breath 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite !important;
+}
+
+html.bili-elite-home-ui.bili-elite-night :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+  .bili-video-card__skeleton--cover,
+  .bili-video-card__skeleton--text,
+  .bili-video-card__skeleton--light,
+  .bili-live-card__skeleton--cover,
+  .bili-live-card__skeleton--text,
+  .bili-live-card__skeleton--light,
+  .floor-skeleton .skeleton-item
+),
+html.bili-elite-home-ui.bili-elite-night :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton::after {
+  background-color: #22262e !important;
+  background-image: linear-gradient(
+    120deg,
+    #22262e 0%,
+    rgba(102, 166, 255, 0.22) 38%,
+    rgba(160, 130, 245, 0.18) 60%,
+    rgba(110, 200, 240, 0.16) 78%,
+    #22262e 100%
+  ) !important;
+}
+
+/* 满血版骨架：关闭整体呼吸，改为纯 GPU translate3d 多色扫光带（只在封面与主块上扫，避免几十个细条重复合成） */
+html.bili-elite-home-ui.bili-elite-home-anim-full :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+  .bili-video-card__skeleton--cover,
+  .bili-video-card__skeleton--text,
+  .bili-video-card__skeleton--light,
+  .bili-live-card__skeleton--cover,
+  .bili-live-card__skeleton--text,
+  .bili-live-card__skeleton--light,
+  .floor-skeleton .skeleton-item
+),
+html.bili-elite-home-ui.bili-elite-home-anim-full :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton::after {
+  animation: none !important;
+}
+
+html.bili-elite-home-ui.bili-elite-home-anim-full :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+  .bili-video-card__skeleton--cover,
+  .bili-live-card__skeleton--cover,
+  .floor-skeleton .skeleton-item.cover
+)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 10%,
+    rgba(255, 255, 255, 0.62) 38%,
+    rgba(168, 199, 250, 0.44) 50%,
+    rgba(210, 190, 255, 0.34) 62%,
+    transparent 88%
+  );
+  will-change: transform;
+  animation: blie-gemini-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+html.bili-elite-home-ui.bili-elite-home-anim-full.bili-elite-night :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+  .bili-video-card__skeleton--cover,
+  .bili-live-card__skeleton--cover,
+  .floor-skeleton .skeleton-item.cover
+)::before {
+  background: linear-gradient(
+    108deg,
+    transparent 10%,
+    rgba(120, 180, 255, 0.22) 38%,
+    rgba(168, 136, 248, 0.20) 52%,
+    rgba(120, 210, 245, 0.16) 64%,
+    transparent 88%
+  );
+}
+
+/* 8.1 骨架到真实卡片的双层交叉溶解（1.3.1 v011）：
+   关键：骨架底色与文字细条在 .blie-home-card-wait 与 .blie-home-card-in 两个阶段都留在底层，
+   直到顶层真实封面与文字完全清晰（opacity: 1）后才自然淡出 —— 数学上杜绝灰块闪烁与白洞断层。 */
+html.bili-elite-home-ui :is(.blie-home-card-wait, .blie-home-card-in) :is(.bili-video-card__image, .bili-live-card__cover) {
+  position: relative;
+  border-radius: var(--blie-hui-radius);
+  overflow: hidden;
+  background-color: #edf2fa;
+  background-image: linear-gradient(
+    120deg,
+    #edf2fa 0%,
+    rgba(168, 199, 250, 0.38) 36%,
+    rgba(212, 196, 255, 0.32) 58%,
+    rgba(186, 230, 255, 0.34) 76%,
+    #edf2fa 100%
+  );
+}
+
+html.bili-elite-home-ui.bili-elite-night :is(.blie-home-card-wait, .blie-home-card-in) :is(.bili-video-card__image, .bili-live-card__cover) {
+  background-color: #22262e;
+  background-image: linear-gradient(
+    120deg,
+    #22262e 0%,
+    rgba(102, 166, 255, 0.22) 38%,
+    rgba(160, 130, 245, 0.18) 60%,
+    rgba(110, 200, 240, 0.16) 78%,
+    #22262e 100%
+  );
+}
+
+/* 等待态：连嵌套的 .bili-video-card__mask（播放量/时长暗层）也一并强制隐藏，避免浮在骨架上发灰 */
+html.bili-elite-home-ui .blie-home-card-wait :is(.bili-video-card__image, .bili-live-card__cover) > *,
+html.bili-elite-home-ui .blie-home-card-wait .bili-video-card__mask {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+html.bili-elite-home-ui :is(.blie-home-card-wait, .blie-home-card-in) :is(.bili-video-card__info, .bili-live-card__info) {
+  position: relative;
+}
+
+html.bili-elite-home-ui .blie-home-card-wait :is(.bili-video-card__info, .bili-live-card__info) > * {
+  opacity: 0;
+}
+
+/* 信息区底层 3 条圆角骨架条：wait 期不透明，in 期平滑淡出（与真实文字交叉溶解） */
+html.bili-elite-home-ui :is(.blie-home-card-wait, .blie-home-card-in) :is(.bili-video-card__info, .bili-live-card__info)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: #edf2fa;
+  background-image: linear-gradient(
+    120deg,
+    #edf2fa 0%,
+    rgba(168, 199, 250, 0.38) 36%,
+    rgba(212, 196, 255, 0.32) 58%,
+    rgba(186, 230, 255, 0.34) 76%,
+    #edf2fa 100%
+  );
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 72' preserveAspectRatio='none'%3E%3Crect x='0' y='4' width='288' height='14' rx='6' fill='black'/%3E%3Crect x='0' y='26' width='204' height='14' rx='6' fill='black'/%3E%3Crect x='0' y='50' width='136' height='12' rx='6' fill='black'/%3E%3C/svg%3E") 0 0 / 100% 72px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 72' preserveAspectRatio='none'%3E%3Crect x='0' y='4' width='288' height='14' rx='6' fill='black'/%3E%3Crect x='0' y='26' width='204' height='14' rx='6' fill='black'/%3E%3Crect x='0' y='50' width='136' height='12' rx='6' fill='black'/%3E%3C/svg%3E") 0 0 / 100% 72px no-repeat;
+}
+
+html.bili-elite-home-ui.bili-elite-night :is(.blie-home-card-wait, .blie-home-card-in) :is(.bili-video-card__info, .bili-live-card__info)::before {
+  background-color: #22262e;
+  background-image: linear-gradient(
+    120deg,
+    #22262e 0%,
+    rgba(102, 166, 255, 0.22) 38%,
+    rgba(160, 130, 245, 0.18) 60%,
+    rgba(110, 200, 240, 0.16) 78%,
+    #22262e 100%
+  );
+}
+
+html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__info, .bili-live-card__info)::before {
+  animation: blie-home-skel-out 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes blie-home-skel-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* 满血版封面入场：只在封面圆角内扫过一道多色柔光收尾，绝不遮盖下方标题文字 */
+html.bili-elite-home-ui.bili-elite-home-anim-full .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--blie-hui-radius);
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    108deg,
+    transparent 10%,
+    rgba(255, 255, 255, 0.62) 38%,
+    rgba(168, 199, 250, 0.44) 50%,
+    rgba(210, 190, 255, 0.34) 62%,
+    transparent 88%
+  );
+  will-change: transform, opacity;
+  animation:
+    blie-gemini-sweep 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    blie-home-cover-sheen-out 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+html.bili-elite-home-ui.bili-elite-home-anim-full.bili-elite-night .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover)::after {
+  background: linear-gradient(
+    108deg,
+    transparent 10%,
+    rgba(120, 180, 255, 0.24) 38%,
+    rgba(168, 136, 248, 0.20) 52%,
+    rgba(120, 210, 245, 0.16) 64%,
+    transparent 88%
+  );
+}
+
+@keyframes blie-home-cover-sheen-out {
+  0% { opacity: 0.78; }
+  65% { opacity: 0.2; }
+  100% { opacity: 0; }
+}
+
+@keyframes blie-home-cover-in {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes blie-home-cover-in-full {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(1.04);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+@keyframes blie-home-info-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes blie-home-info-in-full {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate3d(0, 5px, 0);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover) > * {
+  will-change: transform, opacity;
+  animation: blie-home-cover-in 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+html.bili-elite-home-ui.bili-elite-home-anim-full .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover) > * {
+  animation: blie-home-cover-in-full 540ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* 角标层（播放量/时长）不再单独早于封面淡入，完全跟随封面整层同步交叉溶解 */
+
+html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__info, .bili-live-card__info) > * {
+  will-change: transform, opacity;
+  animation: blie-home-info-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms backwards;
+}
+
+html.bili-elite-home-ui.bili-elite-home-anim-full .blie-home-card-in :is(.bili-video-card__info, .bili-live-card__info) > * {
+  animation: blie-home-info-in-full 460ms cubic-bezier(0.22, 1, 0.36, 1) 80ms backwards;
+}
+
 /* 9. 无障碍降级（.blie-motion-* 已在 motion.css 内自带降级，这里仅收口卡片自身过渡与封面悬停） */
 @media (prefers-reduced-motion: reduce) {
+  html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+    .bili-video-card__skeleton--cover,
+    .bili-video-card__skeleton--text,
+    .bili-video-card__skeleton--light,
+    .bili-live-card__skeleton--cover,
+    .bili-live-card__skeleton--text,
+    .bili-live-card__skeleton--light,
+    .floor-skeleton .skeleton-item
+  ),
+  html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .floor-skeleton::after,
+  html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) :is(
+    .bili-video-card__skeleton--cover,
+    .bili-live-card__skeleton--cover,
+    .floor-skeleton .skeleton-item.cover
+  )::before,
+  html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover)::after,
+  html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover) > *,
+  html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__info, .bili-live-card__info) > * {
+    animation: none !important;
+  }
+
+  html.bili-elite-home-ui .blie-home-card-wait :is(.bili-video-card__image, .bili-live-card__cover) > *,
+  html.bili-elite-home-ui .blie-home-card-wait :is(.bili-video-card__info, .bili-live-card__info) > * {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+
+  html.bili-elite-home-ui .blie-home-card-wait :is(.bili-video-card__info, .bili-live-card__info)::before,
+  html.bili-elite-home-ui .blie-home-card-in :is(.bili-video-card__image, .bili-live-card__cover)::after {
+    display: none;
+  }
+
   html.bili-elite-home-ui :is(.recommended-container_floor-aside, .recommended-container_overseas) .container > *:not(.load-more-anchor),
   html.bili-elite-home-ui .bili-video-card__info--bottom,
   html.bili-elite-home-ui .bili-video-card__info--owner,

@@ -77,12 +77,13 @@ export function setupSpaceNav(): () => void {
      空间页是 SPA 路由，浏览器不会因为路由变化重置滚动位置 —— 从动态滚到一半再切去
      合集和系列 / 投稿，新页面会继承旧的 scrollY 停在半腰。点击的不是当前 tab 时立刻
      回到顶部，新页面挂出来时就从最上面开始。带修饰键（新标签打开）与当前 tab 不处理。 */
-  const onDockClick = (e: MouseEvent) => {
+  const onDockClick = (e: Event) => {
+    const me = e as MouseEvent
     if (!get('spaceOptimize'))
       return
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    if (me.button !== 0 || me.metaKey || me.ctrlKey || me.shiftKey || me.altKey)
       return
-    const target = e.target as Element | null
+    const target = me.target as Element | null
     const item = target?.closest?.('.nav-bar .nav-tab .nav-tab__item')
     if (!item || item.classList.contains('active'))
       return

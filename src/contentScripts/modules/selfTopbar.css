@@ -184,18 +184,16 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
   background: var(--gm3-surface);
   border: 1px solid var(--gm3-outline-variant);
   box-shadow: 0 0 0 0 transparent;
-  /* 统一外壳裁切：框展开多大就露出多少下方内容，绝不溢出；contain 隔离重排范围 */
+  /* 统一外壳裁切：框展开多大就露出多少下方内容，绝不溢出；contain 隔离重排与重绘范围 */
   overflow: hidden;
-  contain: layout style;
+  contain: layout paint style;
   font-family: var(--gm3-font);
   pointer-events: auto;
   transition:
     width 380ms var(--bili-ease-spring),
     height 320ms var(--bili-ease-out),
     background-color var(--bili-dur-base) var(--gm3-ease-standard),
-    border-color var(--bili-dur-base) var(--gm3-ease-standard),
-    box-shadow 280ms var(--bili-ease-out),
-    border-radius var(--bili-dur-base) var(--gm3-ease-standard);
+    border-color var(--bili-dur-base) var(--gm3-ease-standard);
 }
 #bili-elite-tb .tb-search:hover {
   background: var(--gm3-surface-hover);
@@ -208,6 +206,7 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
    宽度 / 底色 / 描边 / 投影四样都跟着「在不在搜索」走，不跟着「焦点在不在输入框」走。 */
 #bili-elite-tb .tb-search:is(.is-focus, .is-open) {
   width: var(--tb-search-open-w);
+  will-change: width, height;
   /* 基础态的 `max-width: calc(100vw - 360px)` 必须在这里放开：
      展开态的上限已经写进 `--tb-search-open-w` 的 min() 里了，
      留着它会在窄视口下把 560 又压回「按 460 那一档算出来的宽度」。 */
@@ -339,29 +338,40 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
 #bili-elite-tb .tb-sp {
   position: absolute;
   top: 42px;
-  left: 50%;
-  margin-left: calc(var(--tb-search-open-w) / -2);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   width: var(--tb-search-open-w);
   opacity: 0;
   pointer-events: none;
   border-top: 1px solid transparent;
   transition:
-    opacity var(--bili-dur-fast) var(--gm3-ease-standard),
-    border-color var(--bili-dur-fast) var(--gm3-ease-standard);
+    opacity 120ms var(--gm3-ease-standard),
+    border-color 120ms var(--gm3-ease-standard);
 }
 #bili-elite-tb .tb-search.is-open .tb-sp {
   opacity: 1;
   pointer-events: auto;
   border-top-color: var(--gm3-divider);
   transition:
-    opacity var(--bili-dur-base) var(--gm3-ease-standard),
-    border-color var(--bili-dur-base) var(--gm3-ease-standard);
+    opacity 200ms var(--gm3-ease-standard) 30ms,
+    border-color 200ms var(--gm3-ease-standard) 30ms;
 }
 #bili-elite-tb .tb-sp-inner {
   overflow-y: auto;
   overscroll-behavior: contain;
   max-height: 64vh;
   padding: 0;
+  /* 1.3.1 v023：移除常驻 will-change: transform 与收尾 scale(1) ——
+     常驻合成层会把缩放动画初态的位图纹理锁死，热搜刷新后底部文字出现半像素发虚。
+     展开态落回 transform: none，动画结束后交回原生 1:1 清晰文字渲染。 */
+  transform-origin: 50% 0%;
+  transform: translateY(-10px) scale(0.95);
+  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+#bili-elite-tb .tb-search.is-open .tb-sp-inner {
+  transform: none;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 #bili-elite-tb .tb-sp-inner::before,
 #bili-elite-tb .tb-sp-inner::after {
@@ -383,7 +393,11 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
   line-height: 20px;
   color: var(--gm3-on-surface-variant);
 }
-#bili-elite-tb .tb-sp-clear {
+#bili-elite-tb .tb-sp-clear,
+#bili-elite-tb .tb-sp-hot-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 10px;
   margin-right: -6px;
   border: 0;
@@ -397,11 +411,29 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
   cursor: pointer;
   transition:
     color 160ms var(--gm3-ease-standard),
-    background-color 160ms var(--gm3-ease-standard);
+    background-color 160ms var(--gm3-ease-standard),
+    opacity 160ms var(--gm3-ease-standard);
 }
-#bili-elite-tb .tb-sp-clear:hover {
+#bili-elite-tb .tb-sp-clear:hover,
+#bili-elite-tb .tb-sp-hot-refresh:hover:not(:disabled) {
   color: var(--gm3-primary);
   background: var(--gm3-primary-state-hover);
+}
+#bili-elite-tb .tb-sp-hot-refresh:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+#bili-elite-tb .tb-sp-hot-refresh-icon {
+  display: block;
+  flex: none;
+}
+#bili-elite-tb .tb-sp-hot.is-refreshing .tb-sp-hot-refresh-icon {
+  animation: tb-sp-spin 720ms linear infinite;
+}
+@keyframes tb-sp-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* 3.2 搜索历史
@@ -478,14 +510,14 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
 
    `> :not(.blie-ripple)` 而不是 `> *`：`> *` 会把涟漪节点自己也改成 position: relative
    （它靠 absolute 定位）；顺手还得放过右上角那颗删除叉（绝对定位在角上）。 */
-#bili-elite-tb :is(.tb-sp-chip, .tb-sp-row.is-hot, .tb-sp-suggest-list .tb-sp-row, .tb-sp-clear) {
+#bili-elite-tb :is(.tb-sp-chip, .tb-sp-row.is-hot, .tb-sp-suggest-list .tb-sp-row, .tb-sp-clear, .tb-sp-hot-refresh) {
   position: relative;
   overflow: hidden;
   isolation: isolate;
   --blie-ripple-color: var(--gm3-primary);
   --blie-ripple-z: 0;
 }
-#bili-elite-tb :is(.tb-sp-chip, .tb-sp-row.is-hot, .tb-sp-suggest-list .tb-sp-row, .tb-sp-clear) > :not(.blie-ripple):not(.tb-sp-chip-del) {
+#bili-elite-tb :is(.tb-sp-chip, .tb-sp-row.is-hot, .tb-sp-suggest-list .tb-sp-row, .tb-sp-clear, .tb-sp-hot-refresh) > :not(.blie-ripple):not(.tb-sp-chip-del) {
   position: relative;
   z-index: 1;
 }
@@ -572,9 +604,87 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
 
 /* 3.4 热搜 */
 #bili-elite-tb .tb-sp-hot-cols {
+  position: relative;
   display: flex;
   align-items: flex-start;
   margin-top: 2px;
+  border-radius: 12px;
+  overflow: hidden;
+  transition:
+    filter 280ms var(--gm3-ease-standard),
+    opacity 280ms var(--gm3-ease-standard),
+    transform 280ms var(--gm3-ease-standard);
+}
+#bili-elite-tb .tb-sp-hot-cols::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(26, 115, 232, 0.12) 44%,
+    rgba(255, 255, 255, 0.62) 54%,
+    rgba(26, 115, 232, 0.10) 64%,
+    transparent 100%
+  );
+}
+#bili-elite-tb .tb-sp-hot.is-refreshing .tb-sp-hot-cols {
+  filter: blur(4px);
+  opacity: 0.62;
+  transform: scale(0.992);
+  pointer-events: none;
+}
+#bili-elite-tb .tb-sp-hot.is-refreshing .tb-sp-hot-cols::after {
+  opacity: 1;
+  animation: tb-sp-hot-flow 900ms var(--gm3-ease-standard) infinite;
+}
+@keyframes tb-sp-hot-flow {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(110%);
+  }
+}
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-row.is-hot {
+  animation: tb-sp-hot-row-in 380ms var(--bili-ease-out) both;
+}
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(1) .tb-sp-row.is-hot:nth-child(1) { animation-delay: 0ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(2) .tb-sp-row.is-hot:nth-child(1) { animation-delay: 28ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(1) .tb-sp-row.is-hot:nth-child(2) { animation-delay: 56ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(2) .tb-sp-row.is-hot:nth-child(2) { animation-delay: 84ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(1) .tb-sp-row.is-hot:nth-child(3) { animation-delay: 112ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(2) .tb-sp-row.is-hot:nth-child(3) { animation-delay: 140ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(1) .tb-sp-row.is-hot:nth-child(4) { animation-delay: 168ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(2) .tb-sp-row.is-hot:nth-child(4) { animation-delay: 196ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(1) .tb-sp-row.is-hot:nth-child(5) { animation-delay: 224ms; }
+#bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-hot-col:nth-child(2) .tb-sp-row.is-hot:nth-child(5) { animation-delay: 252ms; }
+@keyframes tb-sp-hot-row-in {
+  0% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateX(8px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #bili-elite-tb .tb-sp-hot.is-refreshing .tb-sp-hot-refresh-icon,
+  #bili-elite-tb .tb-sp-hot.is-refreshing .tb-sp-hot-cols::after,
+  #bili-elite-tb .tb-sp-hot.is-hot-flow-in .tb-sp-row.is-hot {
+    animation: none;
+  }
+  #bili-elite-tb .tb-sp-hot.is-refreshing .tb-sp-hot-cols {
+    filter: none;
+    transform: none;
+  }
 }
 #bili-elite-tb .tb-sp-hot-col {
   flex: 1 1 0;
@@ -595,6 +705,19 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
     background-color 160ms var(--gm3-ease-standard),
     color 160ms var(--gm3-ease-standard);
 }
+#bili-elite-tb .tb-sp-row.is-hot .tb-sp-text {
+  flex: 0 1 auto;
+}
+#bili-elite-tb .tb-sp-hot-icon {
+  flex: none;
+  height: 15px;
+  width: auto;
+  max-width: 34px;
+  margin-left: 5px;
+  border-radius: 3px;
+  object-fit: contain;
+  pointer-events: none;
+}
 #bili-elite-tb .tb-sp-row.is-hot:hover {
   background: var(--gm3-surface);
 }
@@ -604,13 +727,23 @@ html.bili-elite-mascot-logo #bili-elite-tb .tb-logo .bili-elite-logo__mark {
 }
 #bili-elite-tb .tb-sp-rank {
   flex: none;
-  width: 16px;
+  width: 18px;
   margin-right: 7px;
   text-align: center;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
+  font-style: italic;
   font-variant-numeric: tabular-nums;
-  color: var(--gm3-on-surface-variant);
+  color: #aeb4be;
+}
+#bili-elite-tb .tb-sp-rank.is-rank-1 {
+  color: #f4b41a;
+}
+#bili-elite-tb .tb-sp-rank.is-rank-2 {
+  color: #7fa3d1;
+}
+#bili-elite-tb .tb-sp-rank.is-rank-3 {
+  color: #df9a57;
 }
 
 /* 3.5 联想（Chrome Omnibox 胶囊行） */
@@ -1110,8 +1243,7 @@ html.bili-elite-tb-no-upload #bili-elite-tb .tb-upload {
   bottom: 5px;
   padding: 1px 6px;
   border-radius: 6px;
-  background: rgba(31, 31, 31, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(31, 31, 31, 0.78);
   color: #fff;
   font-size: 11px;
   font-weight: 500;
@@ -1665,6 +1797,7 @@ html.bili-elite-vb-half #bili-elite-tb .tb-sp {
   right: 0;
   width: auto;
   margin-left: 0;
+  transform: none;
   max-width: none;
 }
 html.bili-elite-vb-half #bili-elite-tb .tb-search-form {
